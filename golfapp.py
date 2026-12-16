@@ -772,43 +772,70 @@ def run_full_tournament(handicaps, consistency=None, *, captains=None, teams=Non
 # ---------------------------
 # STREAMLIT UI
 # ---------------------------
-st.title("Insertion Invitational")
-st.caption("MESQUITE, NEVADA · 2027  |  Tournament strategy simulator")
-st.markdown("Explore the field, test your teams and prepare for the draft. Squabbit remains the official tournament scoring app.")
+# Scoped responsive header: no global overrides to Streamlit widgets.
+st.markdown("""
+<style>
+.inv-header { text-align:center; max-width:1100px; margin:0 auto 1rem; }
+.inv-header h1 { text-align:center; margin:0; padding-bottom:.25rem; }
+.inv-header p { margin:.35rem 0; }
+.inv-rules { max-width:1100px; margin:0 auto; text-align:center; }
+.inv-rules table { width:100%; table-layout:fixed; border-collapse:collapse; font-size:clamp(.78rem, 1.5vw, 1rem); }
+.inv-rules th, .inv-rules td { text-align:center; vertical-align:middle; padding:.65rem .35rem; border-bottom:1px solid rgba(128,128,128,.25); overflow-wrap:break-word; }
+.inv-rules th { font-weight:600; }
+.inv-points { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.5rem; margin:1rem 0; }
+.inv-points div { text-align:center; border:1px solid rgba(128,128,128,.25); border-radius:8px; padding:.6rem .25rem; }
+.inv-points strong { display:block; font-size:clamp(1.15rem,2.6vw,1.7rem); }
+.inv-points span { display:block; font-size:.85rem; }
+.inv-draft { font-size:.9rem; margin:.5rem 0; }
+@media(max-width:600px) {
+ .inv-header h1 { font-size:1.8rem; }
+ .inv-rules th,.inv-rules td { padding:.5rem .2rem; }
+ .inv-points { gap:.25rem; }
+ .inv-points span { font-size:.75rem; }
+ .inv-draft { font-size:.82rem; }
+}
+</style>
+<div class="inv-header">
+<h1>Insertion Invitational</h1>
+<p><small>MESQUITE, NEVADA · 2027 | Tournament strategy simulator</small></p>
+<p>Explore the field, test your teams and prepare for the draft.</p>
+</div>
+""", unsafe_allow_html=True)
 
 CONSISTENCY_LEVELS = {"Very consistent": 0.5, "Consistent": 0.7,
                       "Typical": 1.0, "Volatile": 1.5, "Very volatile": 2.0}
 PROFILE_NAMES = list(DEFAULT_STRATEGY_PROFILES)
-# Shared rules banner: always visible above the scenario tabs.
 with st.container(border=True):
-    st.markdown("#### Tournament format & scoring")
-    st.caption("12 golfers  ·  2 teams of 6  ·  27 holes per golfer  ·  108 available points")
-    r1, r2, r3 = st.columns(3)
-    with r1:
-        st.markdown("**01 · Scramble**")
-        st.markdown("**27 points**")
-        st.caption("9 holes · Three 2v2 matches")
-    with r2:
-        st.markdown("**02 · Alternate shot**")
-        st.markdown("**27 points**")
-        st.caption("9 holes · Same partners and opponents as Round 1")
-    with r3:
-        st.markdown("**03 · Singles**")
-        st.markdown("**54 points**")
-        st.caption("9 holes · Six 1v1 matches · Captain snake draft")
-    st.divider()
-    win, tie, target = st.columns(3)
-    win.markdown("**Win a hole: 1 point**")
-    tie.markdown("**Tie a hole: ½ point each**")
-    target.markdown("**54.5 points wins**")
-    st.markdown("After Round 2, the leading captain chooses who picks first in the singles snake draft.")
+    st.markdown("""
+<div class="inv-rules">
+<h4 style="text-align:center;margin:0">Tournament format &amp; scoring</h4>
+<p>12 golfers · 2 teams of 6 · 27 holes per golfer</p>
+<table aria-label="Tournament rounds and available points">
+<thead><tr><th style="width:12%">Round</th><th style="width:36%">Format</th><th style="width:16%">Holes</th><th style="width:18%">Matches</th><th style="width:18%">Points</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Scramble</td><td>9</td><td>3 × 2v2</td><td><strong>27</strong></td></tr>
+<tr><td>2</td><td>Alternate shot</td><td>9</td><td>3 × 2v2</td><td><strong>27</strong></td></tr>
+<tr><td>3</td><td>Singles</td><td>9</td><td>6 × 1v1</td><td><strong>54</strong></td></tr>
+<tr><td colspan="2"><strong>Total</strong></td><td><strong>27</strong></td><td>12</td><td><strong>108</strong></td></tr>
+</tbody>
+</table>
+<div class="inv-points">
+<div><strong>1 pt</strong><span>Hole won</span></div>
+<div><strong>½ pt</strong><span>Each on a tied hole</span></div>
+<div><strong>54.5 pts</strong><span>Outright win</span></div>
+</div>
+<p class="inv-draft"><strong>Rounds 1 &amp; 2:</strong> Same partners and opponents.</p>
+<p class="inv-draft"><strong>Round 3:</strong> Leading captain chooses who picks first in the singles snake draft.</p>
+</div>
+""", unsafe_allow_html=True)
     with st.expander("Additional rules & simulator assumptions"):
         st.markdown(
             "- Every match plays all nine holes; there is no bonus for winning an overall match.\n"
             "- Lower gross strokes win the hole. A 54–54 tournament finish is a tie.\n"
             "- The simulator currently assumes the leading captain chooses to pick first; "
             "a tied leaderboard after Round 2 uses a simulated coin flip.\n"
-            "- Player performance estimates are provisional, not calibrated against actual scorecards."
+            "- Player performance estimates are provisional, not calibrated against actual scorecards.\n"
+            "- Squabbit remains the official tournament scoring app."
         )
 
 simulator, analysis, war_room, balance = st.tabs([
