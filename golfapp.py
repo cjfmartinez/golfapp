@@ -902,29 +902,38 @@ with simulator:
         from html import escape
         with st.container(border=True):
             st.markdown(f'<div class="inv-section"><span>{"EDIT CONFIRMED GOLFER" if edit_idx is not None else f"GOLFER {active_idx+1} OF 12"}</span><strong>{escape(saved[0])}</strong></div>', unsafe_allow_html=True)
-            with st.form(key=widget_key, clear_on_submit=False):
-                name = st.text_input("Player name", value=saved[0], key=widget_key+"_name")
-                handicap = st.number_input("Handicap", min_value=-10.0, max_value=54.0,
-                    value=float(saved[1]), step=0.1, format="%.1f", key=widget_key+"_hcp")
-                level = st.selectbox("Scoring consistency", list(CONSISTENCY_LEVELS),
-                    index=list(CONSISTENCY_LEVELS).index(saved[2]), key=widget_key+"_level")
-                with st.expander("How to choose scoring consistency", expanded=False):
-                    st.markdown("Think about your last five rounds on similar courses.")
-                    st.markdown("**Very consistent:** tightly clustered scores  \n**Consistent:** fairly steady  \n**Typical:** normal ups and downs  \n**Volatile:** large swings  \n**Very volatile:** dramatic swings")
-                    st.caption("These are subjective estimates, not measured statistics.")
-                submitted = st.form_submit_button("Save changes" if edit_idx is not None else "Confirm & next golfer",
-                    type="primary", use_container_width=True)
-                if submitted:
-                    cleaned = name.strip()
-                    reserved = {row[0].casefold() for i,row in roster.items() if i != active_idx}
-                    reserved.update(defaults[i][0].casefold() for i in pending if i != active_idx)
-                    if not cleaned or cleaned.casefold() in reserved:
-                        st.error("Enter a unique, non-empty name. Names of unconfirmed golfers are reserved too.")
-                    else:
-                        roster[active_idx] = (cleaned, handicap, level)
-                        st.session_state.pop("roster_edit_v2", None)
-                        st.session_state["roster_revision_v2"] = revision+1
-                        st.rerun()
+            name = st.text_input("Player name", value=saved[0], key=widget_key+"_name")
+            handicap = st.slider("What is their handicap?", min_value=-10.0, max_value=54.0,
+                value=float(saved[1]), step=0.1, format="%.1f", key=widget_key+"_hcp")
+            st.markdown(f"**Think roughly {72+handicap:g} on a good round at a par-72 course.**")
+            st.caption("Handicap reflects scoring potential, not average score. Use your best estimate if they don't have an official handicap.")
+            level = st.selectbox("How much does their score vary from round to round?", list(CONSISTENCY_LEVELS),
+                index=list(CONSISTENCY_LEVELS).index(saved[2]), key=widget_key+"_level")
+            guidance = {
+                "Very consistent": "Their scores are usually within about 2 strokes of their usual score.",
+                "Consistent": "Their scores are usually within about 3–4 strokes of their usual score.",
+                "Typical": "Their scores often vary by about 5–6 strokes from their usual score.",
+                "Volatile": "Their scores can swing about 7–9 strokes from their usual score.",
+                "Very volatile": "Their scores can swing 10 or more strokes from their usual score."
+            }
+            st.markdown(f"**{guidance[level]}**")
+            with st.expander("How to choose scoring consistency", expanded=False):
+                st.markdown("Compare their last five or so rounds on similar courses. Think about how far above or below their own usual score they finish, not how close they are to par or their handicap target.")
+                for label, explanation in guidance.items():
+                    st.markdown(f"**{label}:** {explanation}")
+                st.caption("These stroke ranges are illustrative guides for choosing a setting, not calibrated round-score predictions. The current model uses consistency to vary hole-level scoring.")
+            if st.button("Save changes" if edit_idx is not None else "Confirm & next golfer",
+                type="primary", width="stretch", key=widget_key+"_confirm"):
+                cleaned = name.strip()
+                reserved = {row[0].casefold() for i,row in roster.items() if i != active_idx}
+                reserved.update(defaults[i][0].casefold() for i in pending if i != active_idx)
+                if not cleaned or cleaned.casefold() in reserved:
+                    st.error("Enter a unique, non-empty name. Names of unconfirmed golfers are reserved too.")
+                else:
+                    roster[active_idx] = (cleaned, handicap, level)
+                    st.session_state.pop("roster_edit_v2", None)
+                    st.session_state["roster_revision_v2"] = revision+1
+                    st.rerun()
             if edit_idx is not None and st.button("Cancel edit", key="roster_cancel_v2"):
                 st.session_state.pop("roster_edit_v2", None)
                 st.session_state["roster_revision_v2"] = revision+1
