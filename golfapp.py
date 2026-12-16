@@ -787,7 +787,8 @@ st.markdown("""
 .inv-summary .inv-key { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.3rem; }
 .inv-summary .inv-key div { background:#E6EBDD; border-radius:5px; padding:.3rem .1rem; }
 .inv-summary .inv-key div:last-child { background:#E4D3A8; }
-.inv-summary .inv-key strong { display:block; font-size:1.15rem; line-height:1.2; }
+.inv-summary .inv-key strong { display:block; font-size:clamp(.95rem,3.9vw,1.35rem); line-height:1.25; margin:.2rem 0; }
+.inv-summary .inv-key .inv-round-points { font-size:.85rem; font-weight:500; font-variant-numeric:tabular-nums; }
 .inv-summary .inv-key span { display:block; font-size:.73rem; }
 .inv-summary .inv-hole { font-size:.75rem; margin:.35rem 0 0; }
 .inv-rules { max-width:1100px; margin:0 auto; text-align:center; }
@@ -845,9 +846,9 @@ st.markdown("""
 <div class="inv-summary">
 <div class="inv-meta">12 golfers · 2 teams of 6 · 27 holes each</div>
 <div class="inv-key">
-<div><span>ROUND 1</span><strong>27 pts</strong><span>Scramble</span></div>
-<div><span>ROUND 2</span><strong>27 pts</strong><span>Alternate shot</span></div>
-<div><span>ROUND 3</span><strong>54 pts</strong><span>Singles</span></div>
+<div><span>ROUND 1</span><strong>Scramble</strong><span class="inv-round-points">27 pts</span></div>
+<div><span>ROUND 2</span><strong>Alt shot</strong><span class="inv-round-points">27 pts</span></div>
+<div><span>ROUND 3</span><strong>Singles</strong><span class="inv-round-points">54 pts</span></div>
 </div>
 <div class="inv-hole"><strong>108 points total · 54.5 to win</strong></div>
 <div class="inv-hole">Hole won = 1 pt · Hole tied = ½ pt each</div>
