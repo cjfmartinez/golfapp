@@ -892,8 +892,6 @@ with simulator:
     pending = [i for i in range(len(defaults)) if i not in roster]
     confirmed_count = len(roster)
     st.progress(confirmed_count / len(defaults), text=f"{confirmed_count} of 12 golfers confirmed")
-    with st.expander("How to choose scoring consistency"):
-        st.markdown("Think about your last five rounds on similar courses. **Very consistent:** tightly clustered scores · **Consistent:** fairly steady · **Typical:** normal ups and downs · **Volatile:** large swings · **Very volatile:** dramatic swings. These are subjective estimates, not measured statistics.")
     edit_idx = st.session_state.get("roster_edit_v2")
     if edit_idx not in roster:
         edit_idx = None
@@ -912,6 +910,10 @@ with simulator:
                     value=float(saved[1]), step=0.1, format="%.1f", key=widget_key+"_hcp")
                 level = st.selectbox("Scoring consistency", list(CONSISTENCY_LEVELS),
                     index=list(CONSISTENCY_LEVELS).index(saved[2]), key=widget_key+"_level")
+                with st.expander("How to choose scoring consistency", expanded=False):
+                    st.markdown("Think about your last five rounds on similar courses.")
+                    st.markdown("**Very consistent:** tightly clustered scores  \n**Consistent:** fairly steady  \n**Typical:** normal ups and downs  \n**Volatile:** large swings  \n**Very volatile:** dramatic swings")
+                    st.caption("These are subjective estimates, not measured statistics.")
                 submitted = st.form_submit_button("Save changes" if edit_idx is not None else "Confirm & next golfer",
                     type="primary", use_container_width=True)
                 if submitted:
