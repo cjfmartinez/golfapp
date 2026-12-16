@@ -881,8 +881,12 @@ with st.expander("Tournament rules & scoring", expanded=False):
         "- Squabbit remains the official tournament scoring app."
     )
 
+def go_to_tab(tab):
+    st.session_state["invitational_active_tab"] = tab
+
 simulator, analysis, war_room, balance = st.tabs([
-    "Simulator", "Teams", "War Room", "Balance"])
+    "Simulator", "Teams", "War Room", "Balance"],
+    key="invitational_active_tab", on_change="rerun")
 
 with simulator:
     section_heading("Step 1 · Confirm the players", "Review each golfer's handicap and hole-to-hole scoring style.")
@@ -1058,7 +1062,14 @@ with simulator:
                 st.caption("The current heuristic weighs combined expected points, average match win probability and scoring variance across both team rounds, one matchup at a time.")
                 st.dataframe(format_debug_df(pd.DataFrame(debug["A_candidates_top3"])), hide_index=True, width="stretch")
                 st.dataframe(format_debug_df(pd.DataFrame(debug["B_best_response_top3"])), hide_index=True, width="stretch")
-        st.success("Baseline saved for Team Analysis and the War Room.")
+        st.success("Tournament saved as your starting scenario.")
+        section_heading("What's next?", "Explore your saved tournament without starting over.")
+        st.button("Compare teams →", key="next_teams", type="primary", width="stretch",
+                  on_click=go_to_tab, args=("Teams",))
+        st.button("Explore Captain's War Room →", key="next_war_room", width="stretch",
+                  on_click=go_to_tab, args=("War Room",))
+        st.button("Check tournament balance →", key="next_balance", width="stretch",
+                  on_click=go_to_tab, args=("Balance",))
 
 baseline = st.session_state.get("baseline_scenario")
 with analysis:
