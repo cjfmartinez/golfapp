@@ -845,10 +845,11 @@ st.markdown("""
 <div class="inv-summary">
 <div class="inv-meta">12 golfers · 2 teams of 6 · 27 holes each</div>
 <div class="inv-key">
-<div><strong>54</strong><span>Team-round points</span></div>
-<div><strong>108</strong><span>Total points</span></div>
-<div><strong>54.5</strong><span>Points to win</span></div>
+<div><span>ROUND 1</span><strong>27 pts</strong><span>Scramble</span></div>
+<div><span>ROUND 2</span><strong>27 pts</strong><span>Alternate shot</span></div>
+<div><span>ROUND 3</span><strong>54 pts</strong><span>Singles</span></div>
 </div>
+<div class="inv-hole"><strong>108 points total · 54.5 to win</strong></div>
 <div class="inv-hole">Hole won = 1 pt · Hole tied = ½ pt each</div>
 </div>
 """, unsafe_allow_html=True)
