@@ -63,7 +63,7 @@ def get_strategy():
 # Default Players
 DEFAULT_PLAYERS = {
     "Trent": 10, "Jordan": 10, "Aaron": 15, "Tony": 18,
-    "Frank": 20, "Cameron": 25, "Carlos": 30, "Jeff": 30,
+    "Frank": 20, "Cameron": 32, "Carlos": 30, "Jeff": 30,
     "Willis": 25, "Bo": 30, "Bromley": 8, "Tony's Friend": 20
 }
 VOTER_MODES = ["Rational", "Reverse", "Chaotic", "Random"]
@@ -886,46 +886,93 @@ simulator, analysis, war_room, balance = st.tabs([
 with simulator:
     st.subheader("Build your tournament")
     st.write("Set the field and captain selection, then generate a sample tournament. Its teams and settings become your starting scenario in the other tabs.")
-    section_heading("1 · Player field", "Edit names, handicaps and consistency.")
-    st.caption("Think about your last five rounds on similar courses. Are your scores usually close together, or do they swing widely?")
+    section_heading("1 · Player field", "Confirm one golfer at a time. Your confirmed players stay out of the way.")
+    roster = st.session_state.setdefault("roster_confirmed_v2", {})
+    defaults = list(DEFAULT_PLAYERS.items())
+    pending = [i for i in range(len(defaults)) if i not in roster]
+    confirmed_count = len(roster)
+    st.progress(confirmed_count / len(defaults), text=f"{confirmed_count} of 12 golfers confirmed")
     with st.expander("How to choose scoring consistency"):
-        st.markdown("**Very consistent:** tightly clustered scores · **Consistent:** fairly steady · **Typical:** normal ups and downs · **Volatile:** large swings · **Very volatile:** dramatic swings. These are subjective estimates, not measured statistics.")
-    roster_rows = []
-    with st.container(border=True):
-        # Native inputs use readable labels and predictable widths, unlike
-        # the grid editor's canvas-based headers and mixed cell alignment.
-        for idx, (p, h) in enumerate(DEFAULT_PLAYERS.items()):
-            name_col, handicap_col, consistency_col = st.columns([2, 1.5, 3], gap="small")
-            name = name_col.text_input("Player name", value=p, key=f"roster_name_{idx}",
-                                       label_visibility="visible" if idx == 0 else "collapsed")
-            handicap = handicap_col.number_input("Handicap", min_value=-10.0, max_value=54.0,
-                                                  value=float(h), step=0.1, format="%.1f",
-                                                  key=f"roster_hcp_{idx}",
-                                                  label_visibility="visible" if idx == 0 else "collapsed")
-            level = consistency_col.selectbox("Scoring consistency", list(CONSISTENCY_LEVELS),
-                                              index=2, key=f"roster_level_{idx}",
-                                              label_visibility="visible" if idx == 0 else "collapsed")
-            roster_rows.append((name.strip(), handicap, level))
+        st.markdown("Think about your last five rounds on similar courses. **Very consistent:** tightly clustered scores · **Consistent:** fairly steady · **Typical:** normal ups and downs · **Volatile:** large swings · **Very volatile:** dramatic swings. These are subjective estimates, not measured statistics.")
+    edit_idx = st.session_state.get("roster_edit_v2")
+    if edit_idx not in roster:
+        edit_idx = None
+    active_idx = edit_idx if edit_idx is not None else (pending[0] if pending else None)
+    if active_idx is not None:
+        p, h = defaults[active_idx]
+        saved = roster.get(active_idx, (p, float(h), "Typical"))
+        revision = st.session_state.get("roster_revision_v2", 0)
+        widget_key = f"roster_v2_{active_idx}_{revision}"
+        from html import escape
+        with st.container(border=True):
+            st.markdown(f'<div class="inv-section"><span>{"EDIT CONFIRMED GOLFER" if edit_idx is not None else f"GOLFER {active_idx+1} OF 12"}</span><strong>{escape(saved[0])}</strong></div>', unsafe_allow_html=True)
+            with st.form(key=widget_key, clear_on_submit=False):
+                name = st.text_input("Player name", value=saved[0], key=widget_key+"_name")
+                handicap = st.number_input("Handicap", min_value=-10.0, max_value=54.0,
+                    value=float(saved[1]), step=0.1, format="%.1f", key=widget_key+"_hcp")
+                level = st.selectbox("Scoring consistency", list(CONSISTENCY_LEVELS),
+                    index=list(CONSISTENCY_LEVELS).index(saved[2]), key=widget_key+"_level")
+                submitted = st.form_submit_button("Save changes" if edit_idx is not None else "Confirm & next golfer",
+                    type="primary", use_container_width=True)
+                if submitted:
+                    cleaned = name.strip()
+                    reserved = {row[0].casefold() for i,row in roster.items() if i != active_idx}
+                    reserved.update(defaults[i][0].casefold() for i in pending if i != active_idx)
+                    if not cleaned or cleaned.casefold() in reserved:
+                        st.error("Enter a unique, non-empty name. Names of unconfirmed golfers are reserved too.")
+                    else:
+                        roster[active_idx] = (cleaned, handicap, level)
+                        st.session_state.pop("roster_edit_v2", None)
+                        st.session_state["roster_revision_v2"] = revision+1
+                        st.rerun()
+            if edit_idx is not None and st.button("Cancel edit", key="roster_cancel_v2"):
+                st.session_state.pop("roster_edit_v2", None)
+                st.session_state["roster_revision_v2"] = revision+1
+                st.rerun()
+    if pending and edit_idx is None:
+        if st.button("Accept remaining defaults", key="roster_accept_v2"):
+            for i in pending:
+                p,h = defaults[i]
+                roster[i] = (p,float(h),"Typical")
+            st.session_state["roster_revision_v2"] = st.session_state.get("roster_revision_v2",0)+1
+            st.rerun()
+    if roster:
+        with st.expander(f"Confirmed golfers ({confirmed_count}/12) · review or edit", expanded=False):
+            for i in sorted(roster):
+                name,h,level = roster[i]
+                st.markdown(f"**{escape(name)}** · {h:g} HCP · {level}")
+                if st.button("Edit "+name, key=f"roster_edit_button_v2_{i}"):
+                    st.session_state["roster_edit_v2"] = i
+                    st.session_state["roster_revision_v2"] = st.session_state.get("roster_revision_v2",0)+1
+                    st.rerun()
+            if st.button("Reset player field", key="roster_reset_v2"):
+                st.session_state["roster_confirmed_v2"] = {}
+                st.session_state.pop("roster_edit_v2", None)
+                st.session_state["roster_revision_v2"] = st.session_state.get("roster_revision_v2",0)+1
+                st.rerun()
+    roster_rows = [roster[i] for i in sorted(roster)]
     names = [row[0] for row in roster_rows]
-    valid = len(names) == 12 and len(set(names)) == 12 and all(names)
+    valid = len(names) == 12 and len(set(n.casefold() for n in names)) == 12 and all(names) and edit_idx is None
     custom_handicaps = {name: h for name, h, _ in roster_rows} if valid else {}
     custom_consistency = {name: CONSISTENCY_LEVELS[level] for name, _, level in roster_rows} if valid else {}
-    st.caption("12 player slots · Initial names and handicaps include legacy values and placeholders.")
-    section_heading("2 · Captain selection", "Choose your captains or let the simulator elect them.")
-    selection = st.radio("How should captains be selected?", ["Simulated election", "Choose captains"], horizontal=True)
     selected_captains = None
-    if selection == "Choose captains" and valid:
-        left, right = st.columns(2)
-        captain_a = left.selectbox("Team A captain", names, key="setup_captain_a")
-        captain_b = right.selectbox("Team B captain", [p for p in names if p != captain_a], key="setup_captain_b")
-        selected_captains = [captain_a, captain_b]
-    left, mid, right = st.columns(3)
-    draft_first = left.selectbox("First team-draft pick", ["A", "B"], key="setup_draft_first")
-    profile_a = mid.selectbox("Team A strategy", PROFILE_NAMES, index=1, key="setup_profile_a")
-    profile_b = right.selectbox("Team B strategy", PROFILE_NAMES, index=1, key="setup_profile_b")
-    st.caption("Strategy influences roster drafting and the shared scramble/alternate-shot pairing selection. Singles still use expected points.")
-    if not valid:
-        st.error("Enter 12 unique names, valid handicaps and consistency levels.")
+    draft_first = "A"
+    profile_a = profile_b = "Balanced"
+    if valid:
+        st.success("All 12 golfers confirmed. You're ready to choose captains.")
+        section_heading("2 · Captain selection", "Choose your captains or let the simulator elect them.")
+        selection = st.radio("How should captains be selected?", ["Simulated election", "Choose captains"], horizontal=True, key="setup_election_v2")
+        if selection == "Choose captains":
+            captain_a = st.selectbox("Team A captain", names, key="setup_captain_a_v2")
+            captain_b = st.selectbox("Team B captain", [p for p in names if p != captain_a], key="setup_captain_b_v2_"+captain_a)
+            selected_captains = [captain_a, captain_b]
+        with st.expander("Optional · Draft order and captain strategies"):
+            draft_first = st.selectbox("First team-draft pick", ["A", "B"], key="setup_draft_first_v2")
+            profile_a = st.selectbox("Team A strategy", PROFILE_NAMES, index=1, key="setup_profile_a_v2")
+            profile_b = st.selectbox("Team B strategy", PROFILE_NAMES, index=1, key="setup_profile_b_v2")
+            st.caption("Strategy influences roster drafting and the shared scramble/alternate-shot pairing selection. Singles still use expected points.")
+    else:
+        st.caption("Confirm all 12 golfers to continue to captain selection.")
     if st.button("Generate tournament", type="primary", disabled=not valid, key="generate_tournament"):
         settings = {"handicaps": custom_handicaps.copy(), "consistency": custom_consistency.copy(),
                     "captains": selected_captains, "draft_first": draft_first,
