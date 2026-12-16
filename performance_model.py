@@ -10,7 +10,7 @@ from functools import lru_cache
 from statistics import NormalDist
 
 MIN_RELATIVE = -2
-MAX_RELATIVE = 3
+MAX_RELATIVE = 6
 RELATIVE_SCORES = tuple(range(MIN_RELATIVE, MAX_RELATIVE + 1))
 
 
@@ -39,7 +39,7 @@ def _distribution(format_name, parameters):
         cdf = NormalDist(mean, sigma).cdf
     else:
         raise ValueError("Invalid format or player count")
-    # Round to integer strokes and fold tails into eagle/triple-bogey caps.
+    # Round to integer strokes and fold tails into eagle/+6 caps.
     edges = [0.0] + [cdf(x + 0.5) for x in RELATIVE_SCORES[:-1]] + [1.0]
     return tuple(max(0.0, b - a) for a, b in zip(edges, edges[1:]))
 
