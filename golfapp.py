@@ -1,4 +1,5 @@
 from statistics import variance
+from html import escape
 from performance_model import sample_strokes, matchup_statistics, hole_distribution, RELATIVE_SCORES
 from war_room import outcome_odds, best_singles_lineups, draft_options, partnership_plan
 from tournament_rules import (hole_winner_from_strokes, score_round, score_tournament,
@@ -1371,8 +1372,7 @@ with war_room:
                 plan=plans[selected]
                 if selected:
                     st.info("Viewing an alternative lineup.")
-                from html import escape
-                for i,pair in enumerate(plan["pairs"],1):
+                    for i,pair in enumerate(plan["pairs"],1):
                     st.markdown(f'<div class="inv-section"><span>PAIR {i}</span><strong>{escape(" & ".join(pair))}</strong><span>{escape(" · ".join(f"{p}: {h[p]:g} HCP" for p in pair))}</span></div>',unsafe_allow_html=True)
                 left,right=st.columns(2)
                 left.metric("Average points",f"{plan['average']:.1f} / 54")
