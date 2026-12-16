@@ -779,11 +779,37 @@ st.markdown("Explore the field, test your teams and prepare for the draft. Squab
 CONSISTENCY_LEVELS = {"Very consistent": 0.5, "Consistent": 0.7,
                       "Typical": 1.0, "Volatile": 1.5, "Very volatile": 2.0}
 PROFILE_NAMES = list(DEFAULT_STRATEGY_PROFILES)
-st.sidebar.header("2027 Invitational")
-st.sidebar.markdown("**12 golfers · 2 teams · 27 holes**")
-st.sidebar.caption("Use the main workspace to edit the field and build a scenario. All projections are provisional gross-score estimates.")
-st.sidebar.markdown("**108 points available**  \\n**54.5 to win outright**")
-st.sidebar.caption("A 54–54 finish is a tie. No bonus for winning an overall match.")
+# Shared rules banner: always visible above the scenario tabs.
+with st.container(border=True):
+    st.markdown("#### Tournament format & scoring")
+    st.caption("12 golfers  ·  2 teams of 6  ·  27 holes per golfer  ·  108 available points")
+    r1, r2, r3 = st.columns(3)
+    with r1:
+        st.markdown("**01 · Scramble**")
+        st.markdown("**27 points**")
+        st.caption("9 holes · Three 2v2 matches")
+    with r2:
+        st.markdown("**02 · Alternate shot**")
+        st.markdown("**27 points**")
+        st.caption("9 holes · Same partners and opponents as Round 1")
+    with r3:
+        st.markdown("**03 · Singles**")
+        st.markdown("**54 points**")
+        st.caption("9 holes · Six 1v1 matches · Captain snake draft")
+    st.divider()
+    win, tie, target = st.columns(3)
+    win.markdown("**Win a hole: 1 point**")
+    tie.markdown("**Tie a hole: ½ point each**")
+    target.markdown("**54.5 points wins**")
+    st.markdown("After Round 2, the leading captain chooses who picks first in the singles snake draft.")
+    with st.expander("Additional rules & simulator assumptions"):
+        st.markdown(
+            "- Every match plays all nine holes; there is no bonus for winning an overall match.\n"
+            "- Lower gross strokes win the hole. A 54–54 tournament finish is a tie.\n"
+            "- The simulator currently assumes the leading captain chooses to pick first; "
+            "a tied leaderboard after Round 2 uses a simulated coin flip.\n"
+            "- Player performance estimates are provisional, not calibrated against actual scorecards."
+        )
 
 simulator, analysis, war_room, balance = st.tabs([
     "1 · Tournament Simulator", "2 · Team Analysis",
@@ -792,12 +818,6 @@ simulator, analysis, war_room, balance = st.tabs([
 with simulator:
     st.subheader("Build your tournament")
     st.write("Set the field and captain selection, then generate a sample tournament. Its teams and settings become your starting scenario in the other tabs.")
-    c1, c2, c3 = st.columns(3)
-    c1.metric("Round 1 · Scramble", "27 pts", help="Three 2v2 matches, nine holes each")
-    c2.metric("Round 2 · Alternate shot", "27 pts", help="Same partners and opponents")
-    c3.metric("Round 3 · Singles", "54 pts", help="Six head-to-head matches after the captain draft")
-    with st.expander("Rules and scoring"):
-        st.markdown("Each hole is worth one point: lower gross strokes win 1; equal strokes award 0.5 to each side. The captain leading after 18 holes chooses singles draft priority; the current simulator assumes they choose first, with a coin flip if tied. All 27 holes are played. An overall match win adds no bonus.")
     st.subheader("Player field")
     st.caption("Think of five recent rounds on similar courses. Were scores tightly clustered or did they swing widely? Choose the closest consistency description. The initial field contains legacy values and placeholders; edit them for 2027.")
     roster = st.data_editor(
