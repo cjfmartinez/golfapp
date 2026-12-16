@@ -884,9 +884,7 @@ simulator, analysis, war_room, balance = st.tabs([
     "Simulator", "Teams", "War Room", "Balance"])
 
 with simulator:
-    st.subheader("Build your tournament")
-    st.write("Set the field and captain selection, then generate a sample tournament. Its teams and settings become your starting scenario in the other tabs.")
-    section_heading("1 · Player field", "Confirm one golfer at a time. Your confirmed players stay out of the way.")
+    section_heading("Step 1 · Confirm the players", "Review each golfer's handicap and consistency.")
     roster = st.session_state.setdefault("roster_confirmed_v2", {})
     defaults = list(DEFAULT_PLAYERS.items())
     pending = [i for i in range(len(defaults)) if i not in roster]
@@ -962,7 +960,7 @@ with simulator:
     profile_a = profile_b = "Balanced"
     if valid:
         st.success("All 12 golfers confirmed. You're ready to choose captains.")
-        section_heading("2 · Captain selection", "Choose your captains or let the simulator elect them.")
+        section_heading("Step 2 · Choose captains", "Select captains or simulate an election.")
         selection = st.radio("How should captains be selected?", ["Simulated election", "Choose captains"], horizontal=True, key="setup_election_v2")
         if selection == "Choose captains":
             captain_a = st.selectbox("Team A captain", names, key="setup_captain_a_v2")
