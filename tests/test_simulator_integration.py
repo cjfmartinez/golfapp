@@ -84,3 +84,36 @@ class SimulatorIntegrationTests(unittest.TestCase):
         self.assertEqual([len(t) for t in teams], [6,6])
         self.assertEqual(unused, [])
         self.assertEqual(len(set(teams[0]+teams[1])), 12)
+
+    def test_manual_captains_and_reversed_draft_priority(self):
+        names = list(self.roster)
+        captains = [names[0], names[-1]]
+        data = self.engine["run_full_tournament"](self.roster, captains=captains, draft_first="B")
+        self.assertEqual(data["captains"], captains)
+        self.assertIn(captains[0], data["team_a"])
+        self.assertIn(captains[1], data["team_b"])
+        self.assertEqual(sum(data["final"]), 108)
+
+    def test_locked_scenario_keeps_teams_and_fixtures(self):
+        random.seed(42)
+        run = self.engine["run_full_tournament"]
+        baseline = run(self.roster)
+        for seed in (1, 2, 3):
+            random.seed(seed)
+            result = run(self.roster, captains=baseline["captains"],
+                         teams=(baseline["team_a"], baseline["team_b"]),
+                         locked_pairs=baseline["r1"][0],
+                         locked_singles=baseline["r3"][3])
+            self.assertEqual(result["team_a"], baseline["team_a"])
+            self.assertEqual(result["team_b"], baseline["team_b"])
+            self.assertEqual(result["r1"][0], baseline["r1"][0])
+            self.assertEqual(result["r2"][0], baseline["r1"][0])
+            self.assertEqual(result["r3"][3], baseline["r3"][3])
+            self.assertEqual(sum(result["final"]), 108)
+
+    def test_fixed_teams_with_mismatched_captains_rejected(self):
+        names = list(self.roster)
+        with self.assertRaises(ValueError):
+            self.engine["run_full_tournament"](
+                self.roster, captains=[names[-1], names[0]],
+                teams=(names[:6], names[6:]))
