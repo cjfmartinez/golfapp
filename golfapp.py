@@ -889,147 +889,160 @@ simulator, analysis, war_room, balance = st.tabs([
     key="invitational_active_tab", on_change="rerun")
 
 with simulator:
-    section_heading("Step 1 · Confirm the players", "Review each golfer's handicap and hole-to-hole scoring style.")
-    roster = st.session_state.setdefault("roster_confirmed_v2", {})
-    defaults = list(DEFAULT_PLAYERS.items())
-    for i, (name, hcp, style) in list(roster.items()):
-        if style in LEGACY_SCORING_STYLES:
-            roster[i] = (name, hcp, LEGACY_SCORING_STYLES[style])
-    pending = [i for i in range(len(defaults)) if i not in roster]
-    confirmed_count = len(roster)
-    st.progress(confirmed_count / len(defaults), text=f"{confirmed_count} of 12 golfers confirmed")
-    edit_idx = st.session_state.get("roster_edit_v2")
-    if edit_idx not in roster:
-        edit_idx = None
-    active_idx = edit_idx if edit_idx is not None else (pending[0] if pending else None)
-    if active_idx is not None:
-        p, h = defaults[active_idx]
-        saved = roster.get(active_idx, (p, float(h), DEFAULT_SCORING_STYLES.get(p, "Balanced")))
-        revision = st.session_state.get("roster_revision_v2", 0)
-        widget_key = f"roster_v2_{active_idx}_{revision}"
-        with st.container(border=True):
-            st.markdown(f'<div class="inv-section"><span>{"EDIT CONFIRMED GOLFER" if edit_idx is not None else f"GOLFER {active_idx+1} OF 12"}</span><strong>{escape(saved[0])}</strong></div>', unsafe_allow_html=True)
-            name = st.text_input("Player name", value=saved[0], key=widget_key+"_name")
-            handicap = st.slider("What is their handicap?", min_value=-10.0, max_value=54.0,
-                value=float(saved[1]), step=0.1, format="%.1f", key=widget_key+"_hcp")
-            st.markdown(f"**Think roughly {72+handicap:g} on a good round at a par-72 course.**")
-            st.caption("Handicap reflects scoring potential, not average score. Use your best estimate if they don't have an official handicap.")
-            level = st.selectbox("How do they score from hole to hole?", list(CONSISTENCY_LEVELS),
-                index=list(CONSISTENCY_LEVELS).index(saved[2]), key=widget_key+"_level")
-            guidance = {
-                "Very steady": "Most holes look alike. Rarely has standout holes or major blow-ups.",
-                "Steady": "Usually scores predictably, with occasional good holes or mistakes.",
-                "Balanced": "A normal mix of good holes, average holes and mistakes.",
-                "Boom or bust": "Can make pars or better, but regularly gives strokes back on blow-up holes.",
-                "Highly unpredictable": "Frequently alternates between excellent holes and major mistakes."
-            }
-            st.markdown(f"**{guidance[level]}**")
-            weights = hole_distribution(("preview",), {"preview": handicap}, "singles",
-                                        {"preview": CONSISTENCY_LEVELS[level]})
-            # Use the actual returned distribution length, including during cloud hot reloads.
-            # Scores are ordered consecutively from the model's minimum relative score.
-            score_names = {-2: "Eagle or better", -1: "Birdie", 0: "Par",
-                           1: "Bogey", 2: "Double", 3: "Triple"}
-            score_values = range(RELATIVE_SCORES[0], RELATIVE_SCORES[0]+len(weights))
-            labels = [score_names.get(score, f"+{score}") for score in score_values]
-            labels[-1] += " or worse"
-            chart = pd.DataFrame([{"Hole score": label, "Chance": 100*prob}
-                                  for label, prob in zip(labels, weights)])
-            fig = px.bar(chart, x="Hole score", y="Chance", color_discrete_sequence=["#176345"],
-                         labels={"Chance":"Chance (%)"})
-            fig.update_layout(height=205, margin=dict(l=8,r=8,t=8,b=8), showlegend=False,
-                              paper_bgcolor="#F7F3E9", plot_bgcolor="#F7F3E9",
-                              xaxis=dict(title=None, tickangle=-35), yaxis=dict(title=None, ticksuffix="%"))
-            st.plotly_chart(fig, width="stretch", config={"displayModeBar":False})
-            st.caption("Modeled hole scoring tendencies, not actual scorecard statistics.")
-            with st.expander("How to choose scoring style", expanded=False):
-                st.markdown("Think about individual holes, not your final round score. Two golfers can both shoot 102: one makes pars and blow-up holes, while the other makes mostly bogeys and doubles.")
-                for label, explanation in guidance.items():
-                    st.markdown(f"**{label}:** {explanation}")
-                st.caption("Round-to-round consistency is separate and is not currently modeled independently.")
-            if st.button("Save changes" if edit_idx is not None else "Confirm & next golfer",
-                type="primary", width="stretch", key=widget_key+"_confirm"):
-                cleaned = name.strip()
-                reserved = {row[0].casefold() for i,row in roster.items() if i != active_idx}
-                reserved.update(defaults[i][0].casefold() for i in pending if i != active_idx)
-                if not cleaned or cleaned.casefold() in reserved:
-                    st.error("Enter a unique, non-empty name. Names of unconfirmed golfers are reserved too.")
-                else:
-                    roster[active_idx] = (cleaned, handicap, level)
+    existing = st.session_state.get("baseline_scenario")
+    show_setup = not existing or st.session_state.get("sim_show_setup", False)
+    if existing and not show_setup:
+        st.success("Tournament generated! Your results are ready below.")
+        if st.button("Edit players or captains", key="sim_edit_setup", width="stretch"):
+            st.session_state["sim_show_setup"] = True
+            st.rerun()
+    if show_setup:
+        if existing and st.button("Return to saved results", key="sim_close_setup"):
+            st.session_state["sim_show_setup"] = False
+            st.rerun()
+        roster = st.session_state.setdefault("roster_confirmed_v2", {})
+        defaults = list(DEFAULT_PLAYERS.items())
+        for i, (name, hcp, style) in list(roster.items()):
+            if style in LEGACY_SCORING_STYLES:
+                roster[i] = (name, hcp, LEGACY_SCORING_STYLES[style])
+        pending = [i for i in range(len(defaults)) if i not in roster]
+        confirmed_count = len(roster)
+        edit_idx = st.session_state.get("roster_edit_v2")
+        if edit_idx not in roster:
+            edit_idx = None
+        active_idx = edit_idx if edit_idx is not None else (pending[0] if pending else None)
+        if pending or edit_idx is not None:
+            section_heading("Step 1 · Confirm the players", "Review each golfer's handicap and hole-to-hole scoring style.")
+            st.progress(confirmed_count / len(defaults), text=f"{confirmed_count} of 12 golfers confirmed")
+        if active_idx is not None:
+            p, h = defaults[active_idx]
+            saved = roster.get(active_idx, (p, float(h), DEFAULT_SCORING_STYLES.get(p, "Balanced")))
+            revision = st.session_state.get("roster_revision_v2", 0)
+            widget_key = f"roster_v2_{active_idx}_{revision}"
+            with st.container(border=True):
+                st.markdown(f'<div class="inv-section"><span>{"EDIT CONFIRMED GOLFER" if edit_idx is not None else f"GOLFER {active_idx+1} OF 12"}</span><strong>{escape(saved[0])}</strong></div>', unsafe_allow_html=True)
+                name = st.text_input("Player name", value=saved[0], key=widget_key+"_name")
+                handicap = st.slider("What is their handicap?", min_value=-10.0, max_value=54.0,
+                    value=float(saved[1]), step=0.1, format="%.1f", key=widget_key+"_hcp")
+                st.markdown(f"**Think roughly {72+handicap:g} on a good round at a par-72 course.**")
+                st.caption("Handicap reflects scoring potential, not average score. Use your best estimate if they don't have an official handicap.")
+                level = st.selectbox("How do they score from hole to hole?", list(CONSISTENCY_LEVELS),
+                    index=list(CONSISTENCY_LEVELS).index(saved[2]), key=widget_key+"_level")
+                guidance = {
+                    "Very steady": "Most holes look alike. Rarely has standout holes or major blow-ups.",
+                    "Steady": "Usually scores predictably, with occasional good holes or mistakes.",
+                    "Balanced": "A normal mix of good holes, average holes and mistakes.",
+                    "Boom or bust": "Can make pars or better, but regularly gives strokes back on blow-up holes.",
+                    "Highly unpredictable": "Frequently alternates between excellent holes and major mistakes."
+                }
+                st.markdown(f"**{guidance[level]}**")
+                weights = hole_distribution(("preview",), {"preview": handicap}, "singles",
+                                            {"preview": CONSISTENCY_LEVELS[level]})
+                # Use the actual returned distribution length, including during cloud hot reloads.
+                # Scores are ordered consecutively from the model's minimum relative score.
+                score_names = {-2: "Eagle or better", -1: "Birdie", 0: "Par",
+                               1: "Bogey", 2: "Double", 3: "Triple"}
+                score_values = range(RELATIVE_SCORES[0], RELATIVE_SCORES[0]+len(weights))
+                labels = [score_names.get(score, f"+{score}") for score in score_values]
+                labels[-1] += " or worse"
+                chart = pd.DataFrame([{"Hole score": label, "Chance": 100*prob}
+                                      for label, prob in zip(labels, weights)])
+                fig = px.bar(chart, x="Hole score", y="Chance", color_discrete_sequence=["#176345"],
+                             labels={"Chance":"Chance (%)"})
+                fig.update_layout(height=205, margin=dict(l=8,r=8,t=8,b=8), showlegend=False,
+                                  paper_bgcolor="#F7F3E9", plot_bgcolor="#F7F3E9",
+                                  xaxis=dict(title=None, tickangle=-35), yaxis=dict(title=None, ticksuffix="%"))
+                st.plotly_chart(fig, width="stretch", config={"displayModeBar":False})
+                st.caption("Modeled hole scoring tendencies, not actual scorecard statistics.")
+                with st.expander("How to choose scoring style", expanded=False):
+                    st.markdown("Think about individual holes, not your final round score. Two golfers can both shoot 102: one makes pars and blow-up holes, while the other makes mostly bogeys and doubles.")
+                    for label, explanation in guidance.items():
+                        st.markdown(f"**{label}:** {explanation}")
+                    st.caption("Round-to-round consistency is separate and is not currently modeled independently.")
+                if st.button("Save changes" if edit_idx is not None else "Confirm & next golfer",
+                    type="primary", width="stretch", key=widget_key+"_confirm"):
+                    cleaned = name.strip()
+                    reserved = {row[0].casefold() for i,row in roster.items() if i != active_idx}
+                    reserved.update(defaults[i][0].casefold() for i in pending if i != active_idx)
+                    if not cleaned or cleaned.casefold() in reserved:
+                        st.error("Enter a unique, non-empty name. Names of unconfirmed golfers are reserved too.")
+                    else:
+                        roster[active_idx] = (cleaned, handicap, level)
+                        st.session_state.pop("roster_edit_v2", None)
+                        st.session_state["roster_revision_v2"] = revision+1
+                        st.rerun()
+                if edit_idx is not None and st.button("Cancel edit", key="roster_cancel_v2"):
                     st.session_state.pop("roster_edit_v2", None)
                     st.session_state["roster_revision_v2"] = revision+1
                     st.rerun()
-            if edit_idx is not None and st.button("Cancel edit", key="roster_cancel_v2"):
-                st.session_state.pop("roster_edit_v2", None)
-                st.session_state["roster_revision_v2"] = revision+1
-                st.rerun()
-    if pending and edit_idx is None:
-        if st.button("Accept remaining defaults", key="roster_accept_v2"):
-            for i in pending:
-                p,h = defaults[i]
-                roster[i] = (p,float(h),DEFAULT_SCORING_STYLES.get(p,"Balanced"))
-            st.session_state["roster_revision_v2"] = st.session_state.get("roster_revision_v2",0)+1
-            st.rerun()
-    if roster:
-        with st.expander(f"Confirmed golfers ({confirmed_count}/12) · review or edit", expanded=False):
-            for i in sorted(roster):
-                name,h,level = roster[i]
-                st.markdown(f"**{escape(name)}** · {h:g} HCP · {level}")
-                if st.button("Edit "+name, key=f"roster_edit_button_v2_{i}"):
-                    st.session_state["roster_edit_v2"] = i
-                    st.session_state["roster_revision_v2"] = st.session_state.get("roster_revision_v2",0)+1
-                    st.rerun()
-            if st.button("Reset player field", key="roster_reset_v2"):
-                st.session_state["roster_confirmed_v2"] = {}
-                st.session_state.pop("roster_edit_v2", None)
+        if pending and edit_idx is None:
+            if st.button("Accept remaining defaults", key="roster_accept_v2"):
+                for i in pending:
+                    p,h = defaults[i]
+                    roster[i] = (p,float(h),DEFAULT_SCORING_STYLES.get(p,"Balanced"))
                 st.session_state["roster_revision_v2"] = st.session_state.get("roster_revision_v2",0)+1
                 st.rerun()
-    roster_rows = [roster[i] for i in sorted(roster)]
-    names = [row[0] for row in roster_rows]
-    valid = len(names) == 12 and len(set(n.casefold() for n in names)) == 12 and all(names) and edit_idx is None
-    custom_handicaps = {name: h for name, h, _ in roster_rows} if valid else {}
-    custom_consistency = {name: CONSISTENCY_LEVELS[level] for name, _, level in roster_rows} if valid else {}
-    selected_captains = None
-    draft_first = "A"
-    profile_a = profile_b = "Balanced"
-    if valid:
-        st.success("All 12 golfers confirmed. You're ready to choose captains.")
-        section_heading("Step 2 · Choose captains", "Select captains or simulate an election.")
-        selection = st.radio("How should captains be selected?", ["Simulated election", "Choose captains"], horizontal=True, key="setup_election_v2")
-        if selection == "Choose captains":
-            captain_a = st.selectbox("Team A captain", names, key="setup_captain_a_v2")
-            captain_b = st.selectbox("Team B captain", [p for p in names if p != captain_a], key="setup_captain_b_v2_"+captain_a)
-            selected_captains = [captain_a, captain_b]
-        with st.expander("Optional · Draft order and captain strategies"):
-            draft_first = st.selectbox("First team-draft pick", ["A", "B"], key="setup_draft_first_v2")
-            profile_a = st.selectbox("Team A strategy", PROFILE_NAMES, index=1, key="setup_profile_a_v2")
-            profile_b = st.selectbox("Team B strategy", PROFILE_NAMES, index=1, key="setup_profile_b_v2")
-            st.caption("Strategy influences roster drafting and the shared scramble/alternate-shot pairing selection. Singles still use expected points.")
-    else:
-        st.caption("Confirm all 12 golfers to continue to captain selection.")
-    if st.button("Generate tournament", type="primary", disabled=not valid, key="generate_tournament"):
-        settings = {"handicaps": custom_handicaps.copy(), "consistency": custom_consistency.copy(),
-                    "captains": selected_captains, "draft_first": draft_first,
-                    "profile_a": profile_a, "profile_b": profile_b}
-        data = run_full_tournament(settings["handicaps"], settings["consistency"],
-            captains=selected_captains, draft_first=draft_first,
-            strategy_a=DEFAULT_STRATEGY_PROFILES[profile_a], strategy_b=DEFAULT_STRATEGY_PROFILES[profile_b])
-        st.session_state["scenario_version"] = st.session_state.get("scenario_version", 0) + 1
-        st.session_state["baseline_scenario"] = {"settings": settings, "data": data}
-        st.session_state["analysis_runs"] = []
-        st.session_state.pop("balance_result", None)
+        if roster:
+            with st.expander(f"{'✓ Step 1 complete · 12 golfers' if not pending else f'Confirmed golfers ({confirmed_count}/12)'} · review or edit", expanded=False):
+                for i in sorted(roster):
+                    name,h,level = roster[i]
+                    st.markdown(f"**{escape(name)}** · {h:g} HCP · {level}")
+                    if st.button("Edit "+name, key=f"roster_edit_button_v2_{i}"):
+                        st.session_state["roster_edit_v2"] = i
+                        st.session_state["roster_revision_v2"] = st.session_state.get("roster_revision_v2",0)+1
+                        st.rerun()
+                if st.button("Reset player field", key="roster_reset_v2"):
+                    st.session_state["roster_confirmed_v2"] = {}
+                    st.session_state.pop("roster_edit_v2", None)
+                    st.session_state["roster_revision_v2"] = st.session_state.get("roster_revision_v2",0)+1
+                    st.rerun()
+        roster_rows = [roster[i] for i in sorted(roster)]
+        names = [row[0] for row in roster_rows]
+        valid = len(names) == 12 and len(set(n.casefold() for n in names)) == 12 and all(names) and edit_idx is None
+        custom_handicaps = {name: h for name, h, _ in roster_rows} if valid else {}
+        custom_consistency = {name: CONSISTENCY_LEVELS[level] for name, _, level in roster_rows} if valid else {}
+        selected_captains = None
+        draft_first = "A"
+        profile_a = profile_b = "Balanced"
+        if valid:
+            section_heading("Step 2 · Choose captains", "Select captains or simulate an election.")
+            selection = st.radio("How should captains be selected?", ["Simulated election", "Choose captains"], horizontal=True, key="setup_election_v2")
+            if selection == "Choose captains":
+                captain_a = st.selectbox("Team A captain", names, key="setup_captain_a_v2")
+                captain_b = st.selectbox("Team B captain", [p for p in names if p != captain_a], key="setup_captain_b_v2_"+captain_a)
+                selected_captains = [captain_a, captain_b]
+            with st.expander("Optional · Draft order and captain strategies"):
+                draft_first = st.selectbox("First team-draft pick", ["A", "B"], key="setup_draft_first_v2")
+                profile_a = st.selectbox("Team A strategy", PROFILE_NAMES, index=1, key="setup_profile_a_v2")
+                profile_b = st.selectbox("Team B strategy", PROFILE_NAMES, index=1, key="setup_profile_b_v2")
+                st.caption("Strategy influences roster drafting and the shared scramble/alternate-shot pairing selection. Singles still use expected points.")
+        else:
+            st.caption("Confirm all 12 golfers to continue to captain selection.")
+        if valid and st.button("Generate tournament", type="primary", width="stretch", key="generate_tournament"):
+            settings = {"handicaps": custom_handicaps.copy(), "consistency": custom_consistency.copy(),
+                        "captains": selected_captains, "draft_first": draft_first,
+                        "profile_a": profile_a, "profile_b": profile_b}
+            with st.spinner("Generating your tournament…"):
+                data = run_full_tournament(settings["handicaps"], settings["consistency"],
+                    captains=selected_captains, draft_first=draft_first,
+                    strategy_a=DEFAULT_STRATEGY_PROFILES[profile_a], strategy_b=DEFAULT_STRATEGY_PROFILES[profile_b])
+            st.session_state["scenario_version"] = st.session_state.get("scenario_version", 0) + 1
+            st.session_state["baseline_scenario"] = {"settings": settings, "data": data}
+            st.session_state["analysis_runs"] = []
+            st.session_state.pop("balance_result", None)
+            st.session_state["sim_show_setup"] = False
+            st.rerun()
     baseline = st.session_state.get("baseline_scenario")
     if baseline:
         data = baseline["data"]
-        if (custom_handicaps != baseline["settings"]["handicaps"] or
+        if show_setup and (custom_handicaps != baseline["settings"]["handicaps"] or
             custom_consistency != baseline["settings"]["consistency"] or
             selected_captains != baseline["settings"]["captains"] or
             draft_first != baseline["settings"]["draft_first"] or
             profile_a != baseline["settings"]["profile_a"] or
             profile_b != baseline["settings"]["profile_b"]):
             st.info("Inputs have changed. Generate a new tournament to replace the saved baseline.")
-        st.divider()
-        st.subheader("Your saved tournament")
+        section_heading("Step 3 · Tournament results", "Review your teams, scores and matchups.")
         a, b, w = st.columns(3)
         a.metric("Team A", f"{data['final'][0]:g}")
         b.metric("Team B", f"{data['final'][1]:g}")
