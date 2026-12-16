@@ -827,11 +827,9 @@ LEGACY_SCORING_STYLES = dict(zip(["Very consistent","Consistent","Typical","Vola
 PROFILE_NAMES = list(DEFAULT_STRATEGY_PROFILES)
 
 def section_heading(title, description=""):
-    from html import escape
     st.markdown(f'<div class="inv-section"><strong>{escape(title)}</strong><span>{escape(description)}</span></div>', unsafe_allow_html=True)
 
 def show_team_cards(team_a, team_b, captains=None, handicaps=None):
-    from html import escape
     cards = []
     for idx, team in enumerate((team_a, team_b)):
         side = "AB"[idx]
@@ -905,7 +903,6 @@ with simulator:
         saved = roster.get(active_idx, (p, float(h), DEFAULT_SCORING_STYLES.get(p, "Balanced")))
         revision = st.session_state.get("roster_revision_v2", 0)
         widget_key = f"roster_v2_{active_idx}_{revision}"
-        from html import escape
         with st.container(border=True):
             st.markdown(f'<div class="inv-section"><span>{"EDIT CONFIRMED GOLFER" if edit_idx is not None else f"GOLFER {active_idx+1} OF 12"}</span><strong>{escape(saved[0])}</strong></div>', unsafe_allow_html=True)
             name = st.text_input("Player name", value=saved[0], key=widget_key+"_name")
@@ -1372,7 +1369,7 @@ with war_room:
                 plan=plans[selected]
                 if selected:
                     st.info("Viewing an alternative lineup.")
-                    for i,pair in enumerate(plan["pairs"],1):
+                for i,pair in enumerate(plan["pairs"],1):
                     st.markdown(f'<div class="inv-section"><span>PAIR {i}</span><strong>{escape(" & ".join(pair))}</strong><span>{escape(" · ".join(f"{p}: {h[p]:g} HCP" for p in pair))}</span></div>',unsafe_allow_html=True)
                 left,right=st.columns(2)
                 left.metric("Average points",f"{plan['average']:.1f} / 54")
