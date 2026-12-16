@@ -1,6 +1,6 @@
 from statistics import variance
 from performance_model import sample_strokes, matchup_statistics
-from war_room import outcome_odds, best_singles_lineups, draft_options
+from war_room import outcome_odds, best_singles_lineups, draft_options, partnership_plan
 from tournament_rules import (hole_winner_from_strokes, score_round, score_tournament,
     result_for_scores, validate_team_matchups, validate_locked_matchups, winning_threshold)
 import streamlit as st
@@ -1264,22 +1264,73 @@ with war_room:
                 roster_a,roster_b=draft_teams
             show_team_cards(roster_a,roster_b,handicaps=h)
             if section=="Team-round partnerships":
-                st.markdown("#### Compare pairings across both rounds")
+                section_heading("Build your three partnerships", "Find a lineup that holds up across both team rounds, even against a difficult opposing lineup.")
                 side=st.radio("Your team",["A","B"],horizontal=True,key="war_pair_side_"+wk)
                 own,opp=(roster_a,roster_b) if side=="A" else (roster_b,roster_a)
-                rivals=st.multiselect("Opposing pair",opp,default=opp[:2],max_selections=2,key="war_rivals_"+wk+side+repr(opp))
-                if len(rivals)==2:
-                    rows=[]
-                    for pair in itertools.combinations(own,2):
-                        scr=matchup_statistics(pair,tuple(rivals),h,"scramble",c)
-                        alt=matchup_statistics(pair,tuple(rivals),h,"alt",c)
-                        rows.append({"Your pair":" & ".join(pair),"Scramble / 9":(9+scr["exp_margin"])/2,
-                            "Alternate / 9":(9+alt["exp_margin"])/2,
-                            "Combined / 18":9+(scr["exp_margin"]+alt["exp_margin"])/2})
-                    st.dataframe(pd.DataFrame(rows).sort_values("Combined / 18",ascending=False).round(2),hide_index=True,width="stretch")
-                else:
-                    st.info("Select two opponents.")
-                st.caption("These are individual matchup comparisons, not an optimized full three-pair lineup. A strong pairing here might leave other teammates exposed.")
+                signature=repr((own,opp,h,c))
+                cached=st.session_state.get("war_partnership_plan")
+                if not cached or cached["signature"]!=signature:
+                    with st.spinner("Comparing all possible partnerships..."):
+                        plans=partnership_plan(own,opp,h,c)
+                    cached={"signature":signature,"plans":plans}
+                    st.session_state["war_partnership_plan"]=cached
+                plans=cached["plans"]
+                def lineup_label(plan):
+                    return " / ".join(" & ".join(pair) for pair in plan["pairs"])
+                st.markdown("#### Recommended lineup")
+                best=plans[0]
+                st.success("Best protection against a difficult opposing lineup. All six golfers are used once; these partnerships stay together for both rounds.")
+                alternatives=[lineup_label(plan) for plan in plans]
+                with st.expander("Explore alternative lineups"):
+                    st.dataframe(pd.DataFrame([{"Partnerships":lineup_label(p),
+                        "Toughest / 54":p["worst"]["combined"],"Average / 54":p["average"],
+                        "Best / 54":p["best"]["combined"]} for p in plans]).round(1),
+                        hide_index=True,width="stretch")
+                    selected=st.selectbox("Lineup to inspect",list(range(len(plans))),
+                        format_func=lambda idx: ("Recommended · " if idx==0 else "")+alternatives[idx],
+                        key="war_lineup_"+wk+signature)
+                plan=plans[selected]
+                if selected:
+                    st.info("Viewing an alternative lineup.")
+                from html import escape
+                for i,pair in enumerate(plan["pairs"],1):
+                    st.markdown(f'<div class="inv-section"><span>PAIR {i}</span><strong>{escape(" & ".join(pair))}</strong><span>{escape(" · ".join(f"{p}: {h[p]:g} HCP" for p in pair))}</span></div>',unsafe_allow_html=True)
+                left,right=st.columns(2)
+                left.metric("Average points",f"{plan['average']:.1f} / 54")
+                right.metric("Toughest matchup",f"{plan['worst']['combined']:.1f} / 54")
+                st.caption(f"Most favorable opposing lineup: {plan['best']['combined']:.1f} / 54. These are expected points, not guaranteed scores.")
+                st.markdown("#### How the two rounds compare")
+                st.dataframe(pd.DataFrame([
+                    {"Round":"Scramble","Expected points":plan["average_scramble"],"Available":27},
+                    {"Round":"Alternate shot","Expected points":plan["average_alt"],"Available":27},
+                    {"Round":"Combined","Expected points":plan["average"],"Available":54}
+                ]).round(1),hide_index=True,width="stretch")
+                highest_average=max(plans,key=lambda p:p["average"])
+                st.markdown("#### Why this lineup?")
+                st.write(f"The recommendation protects your team against the opposing configuration with the lowest expected combined score. It projects {best['worst']['combined']:.1f} points even in that configuration, compared with {min(p['worst']['combined'] for p in plans):.1f} for the least protected lineup.")
+                if highest_average["pairs"]!=best["pairs"]:
+                    st.caption(f"The highest-average lineup projects {highest_average['average']:.1f} points on average, but {highest_average['worst']['combined']:.1f} against its toughest configuration. Find it under alternatives.")
+                with st.expander("See the toughest opposing lineup"):
+                    st.dataframe(pd.DataFrame([{"Your pair":" & ".join(m["own"]),
+                        "Opponents":" & ".join(m["opponent"]),"Scramble":m["scramble"],
+                        "Alt shot":m["alt"],"Total / 18":m["combined"]}
+                        for m in plan["worst"]["matches"]]).round(1),hide_index=True,width="stretch")
+                with st.expander("Scout one opposing pair"):
+                    rivals=st.multiselect("Opposing pair",opp,default=opp[:2],max_selections=2,
+                        key="war_rivals_"+wk+side+repr(opp))
+                    if len(rivals)==2:
+                        rows=[]
+                        for pair in itertools.combinations(own,2):
+                            scr=matchup_statistics(pair,tuple(rivals),h,"scramble",c)
+                            alt=matchup_statistics(pair,tuple(rivals),h,"alt",c)
+                            rows.append({"Your pair":" & ".join(pair),"Scramble / 9":(9+scr["exp_margin"])/2,
+                                "Alternate / 9":(9+alt["exp_margin"])/2,
+                                "Combined / 18":9+(scr["exp_margin"]+alt["exp_margin"])/2})
+                        st.dataframe(pd.DataFrame(rows).sort_values("Combined / 18",ascending=False).round(2),
+                            hide_index=True,width="stretch")
+                    else:
+                        st.info("Select two opponents.")
+                st.caption("Compares 15 own lineups against 90 opposing configurations each. All configurations are equally weighted for the average. This is a conservative partnership benchmark, not a simulation of the actual contested pairing draft.")
             else:
                 section_heading("Enter the current score", "Use the score after scramble and alternate shot.")
                 score_a=st.number_input("Team A points after Round 2",min_value=0.0,max_value=54.0,value=float(data["r1"][1]+data["r2"][1]),step=.5,key="war_score_"+wk)
