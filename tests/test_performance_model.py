@@ -51,7 +51,18 @@ class PerformanceTests(unittest.TestCase):
                     for _ in range(50)]
         self.assertEqual(draw(), draw())
         self.assertGreater(len(set(draw())), 1)
-        self.assertTrue(all(2 <= s <= 7 for s in draw()))
+        self.assertTrue(all(2 <= s <= 10 for s in draw()))
+
+    def test_boom_or_bust_increases_par_or_better_and_blowups(self):
+        h = {"Player": 30}
+        steady = hole_distribution(("Player",), h, "singles", {"Player": 0.7})
+        volatile = hole_distribution(("Player",), h, "singles", {"Player": 1.5})
+        par_or_better = lambda w: sum(p for x,p in zip(RELATIVE_SCORES,w) if x <= 0)
+        blowups = lambda w: sum(p for x,p in zip(RELATIVE_SCORES,w) if x >= 4)
+        self.assertGreater(par_or_better(volatile), par_or_better(steady))
+        self.assertGreater(blowups(volatile), blowups(steady))
+        self.assertGreater(blowups(volatile), 0)
+        self.assertEqual(max(RELATIVE_SCORES), 6)
 
     def test_swap_reverses_margin(self):
         a = matchup_statistics(("Low",), ("High",), self.handicaps, "singles")
