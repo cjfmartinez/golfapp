@@ -952,11 +952,45 @@ with analysis:
         b_profile = right.selectbox("Team B strategy", PROFILE_NAMES, index=PROFILE_NAMES.index(settings["profile_b"]), key="analysis_b_"+v)
         wa, wb = DEFAULT_STRATEGY_PROFILES[a_profile].copy(), DEFAULT_STRATEGY_PROFILES[b_profile].copy()
         st.caption("Conservative prioritizes lower scoring risk; aggressive tolerates more risk in pursuit of expected points. Both are rational heuristics, not predictions of personality.")
-        with st.expander("Fine-tune captain risk and point priorities"):
+        with st.expander("Customize how each captain makes decisions"):
+            st.caption("Start with the selected captain strategy, then customize what matters most. These choices affect drafting and team-round matchup selection, not how golfers actually score.")
+            risk_choices = {
+                "Use captain strategy": (None, "Keep the risk preference from the selected strategy."),
+                "Embrace the gamble": (0.0, "Don't penalize unpredictable scoring when comparing options."),
+                "Take some chances": (0.4, "Accept more scoring swings for opportunities to gain points."),
+                "Balance risk and reward": (0.85, "Give scoring reliability and potential both a say."),
+                "Prefer steady play": (1.25, "Favor more predictable scoring when comparing options."),
+                "Minimize surprises": (3.0, "Put much greater emphasis on scoring reliability."),
+            }
+            point_choices = {
+                "Use captain strategy": (None, "Keep the scoring priority from the selected strategy."),
+                "Favor winning the matchup": (0.0, "Emphasize the chance of winning rather than the size of the expected point margin; the risk preference still applies."),
+                "Favor narrow wins": (0.6, "Give expected point margins less influence in decisions."),
+                "Balance wins and points": (0.85, "Consider both the chance of winning and the expected points."),
+                "Build a bigger lead": (1.15, "Give more weight to earning extra hole points."),
+                "Maximize point advantage": (2.0, "Put the strongest emphasis on expected point margins."),
+            }
             left, right = st.columns(2)
             for side, col, w, profile in (("A", left, wa, a_profile), ("B", right, wb, b_profile)):
-                w["w_variance"] = col.slider(f"Team {side} risk penalty", 0.0, 3.0, float(w["w_variance"]), .05, key=f"risk_{side}_{v}_{profile}")
-                w["w_ev_margin"] = col.slider(f"Team {side} expected margin weight", 0.0, 2.0, float(w["w_ev_margin"]), .05, key=f"margin_{side}_{v}_{profile}")
+                with col:
+                    st.markdown(f"**Team {side} · Captain {captains[0 if side == 'A' else 1]}**")
+                    customize = st.checkbox("Customize this captain", value=False,
+                        key=f"custom_strategy_{side}_{v}_{profile}")
+                    risk = st.select_slider("How much risk would you take?",
+                        options=list(risk_choices)[1:], value=min(list(risk_choices)[1:],
+                            key=lambda k: abs(risk_choices[k][0] - DEFAULT_STRATEGY_PROFILES[profile]["w_variance"])),
+                        key=f"risk_choice_{side}_{v}_{profile}", disabled=not customize)
+                    st.caption(risk_choices[risk][1])
+                    points = st.select_slider("How important is winning by more points?",
+                        options=list(point_choices)[1:], value=min(list(point_choices)[1:],
+                            key=lambda k: abs(point_choices[k][0] - DEFAULT_STRATEGY_PROFILES[profile]["w_ev_margin"])),
+                        key=f"point_choice_{side}_{v}_{profile}", disabled=not customize)
+                    st.caption(point_choices[points][1])
+                    if customize:
+                        w["w_variance"] = risk_choices[risk][0]
+                        w["w_ev_margin"] = point_choices[points][0]
+                    else:
+                        st.caption(f"Currently using the {profile.lower()} preset. Enable custom preferences to apply the choices above.")
         first = st.radio("First roster draft pick", ["A", "B"], index=0 if settings["draft_first"] == "A" else 1,
                          horizontal=True, disabled=mode != "Redraft with selected captains", key="analysis_first_"+v)
         if mode == "Redraft with selected captains" and valid_players:
