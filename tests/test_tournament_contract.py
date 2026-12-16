@@ -13,9 +13,14 @@ Required public functions in tournament_rules.py:
 - validate_locked_matchups(round1, round2) -> True
 - winning_threshold(total_points) -> float
 - result_for_scores(points_a, points_b) -> "A" | "B" | "TIE"
+- hole_winner_from_strokes(strokes_a, strokes_b) -> "A" | "B" | "TIE"
 
 Data contracts:
 - match is {"hole_winners": list[str]} with nine entries, each A/B/TIE.
+- For EACH hole, lower strokes wins 1 point; equal strokes yield 0.5 points
+  to EACH team. This rule applies equally in scramble, alternate shot and singles.
+  Example: par 4 versus par 4 on hole 1 is TIE -> (0.5, 0.5).
+- A tied hole MUST NOT score (0, 0), and there is no bonus for match wins.
 - round is a list of match dictionaries.
 - tournament is [scramble_round, alternate_round, singles_round].
 - matchup is (tuple[team_a_players], tuple[team_b_players]).
@@ -25,6 +30,7 @@ import unittest
 
 from tournament_rules import (
     result_for_scores,
+    hole_winner_from_strokes,
     score_round,
     score_tournament,
     validate_locked_matchups,
@@ -57,6 +63,21 @@ class ScoringTests(unittest.TestCase):
             score_round([match("A", "B", "TIE", "A", "TIE", "B", "A", "B", "TIE")]),
             (4.5, 4.5),
         )
+
+    def test_equal_pars_split_one_hole_point_in_every_format(self):
+        # A and B both make par on a par 4. The same rule is used in all
+        # three formats; only how strokes are produced changes.
+        for format_name in ("scramble", "alternate_shot", "singles"):
+            with self.subTest(format=format_name):
+                result = hole_winner_from_strokes(4, 4)
+                self.assertEqual(result, "TIE")
+                # Eight remaining holes also halved for an easy whole-match
+                # assertion. Nine tied holes = 4.5 points per side.
+                self.assertEqual(score_round([all_holes(result)]), (4.5, 4.5))
+
+    def test_lower_score_receives_full_hole_point(self):
+        self.assertEqual(hole_winner_from_strokes(3, 4), "A")
+        self.assertEqual(hole_winner_from_strokes(5, 4), "B")
 
     def test_each_nine_hole_match_distributes_nine_points(self):
         for winner in ("A", "B", "TIE"):
