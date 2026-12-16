@@ -750,15 +750,34 @@ st.caption(f"12 golfers · 108 points available · {winning_threshold(108):g} to
 
 # --- SIDEBAR CONFIG ---
 st.sidebar.header("Configuration")
-with st.sidebar.form("config_form"):
+with st.sidebar:
     with st.expander("### Edit Players"):
         custom_handicaps = {}
         custom_consistency = {}
-        st.caption("Consistency: 0.7 = steadier, 1.0 = standard, 1.5 = more variable. Provisional gross-score model; not calibrated.")
+        st.caption(
+            "Think about your last five rounds on similar courses. "
+            "If you typically shoot around 87, are your scores usually close "
+            "to 87, or do you have big swings between good and bad days?"
+        )
+        consistency_levels = {
+            "Very consistent": (0.5, "Scores are usually tightly clustered."),
+            "Consistent": (0.7, "Scores stay fairly close to your usual round."),
+            "Typical": (1.0, "A normal mix of good and bad rounds."),
+            "Volatile": (1.5, "Scores often swing substantially."),
+            "Very volatile": (2.0, "Big swings between your best and worst rounds."),
+        }
+        st.caption("Left = consistent · Right = volatile. Choose the closest description.")
         for p, h in DEFAULT_PLAYERS.items():
             name = st.text_input(f"Player name ({p})", value=p, key=f"name_{p}").strip()
             handicap = st.number_input(f"Handicap ({p})", value=h, step=1, key=f"hcp_{p}")
-            spread = st.slider(f"Scoring variability ({p})", 0.5, 2.0, 1.0, 0.1, key=f"spread_{p}")
+            level = st.select_slider(
+                f"Scoring consistency ({p})",
+                options=list(consistency_levels),
+                value="Typical",
+                key=f"consistency_level_{p}",
+            )
+            spread, description = consistency_levels[level]
+            st.caption(f"{level} — {description}")
             if name and name not in custom_handicaps:
                 custom_handicaps[name] = handicap
                 custom_consistency[name] = spread
@@ -786,7 +805,7 @@ with st.sidebar.form("config_form"):
             "lead_protect": lead_protect,
             "trail_chase": trail_chase,
         }    
-    run_btn = st.form_submit_button("Run Single Simulation")
+    run_btn = st.button("Run Single Simulation")
 
 
 st.sidebar.markdown("---")
