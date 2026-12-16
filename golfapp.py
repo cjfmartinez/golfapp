@@ -1,4 +1,6 @@
 from statistics import variance
+from tournament_rules import (hole_winner_from_strokes, score_round, score_tournament,
+    result_for_scores, validate_team_matchups, validate_locked_matchups, winning_threshold)
 import streamlit as st
 import random
 import itertools
@@ -59,7 +61,8 @@ def get_strategy():
 # Default Players
 DEFAULT_PLAYERS = {
     "Trent": 10, "Jordan": 10, "Aaron": 15, "Tony": 18,
-    "Frank": 20, "Cameron": 25, "Carlos": 30, "Jeff": 30
+    "Frank": 20, "Cameron": 25, "Carlos": 30, "Jeff": 30,
+    "Player 9": 15, "Player 10": 20, "Player 11": 25, "Player 12": 30
 }
 VOTER_MODES = ["Rational", "Reverse", "Chaotic", "Random"]
 HOLES_PER_MATCH = 9
@@ -306,6 +309,8 @@ def vote_for_captains(modes, h):
     return [ranked[0][0], ranked[1][0]], votes
 
 def snake_team_draft(captains, handicaps):
+    if len(handicaps) != 12 or len(captains) != 2 or len(set(captains)) != 2 or not set(captains) <= set(handicaps):
+        raise ValueError("Expected 12 golfers and two distinct captains")
     pool = [p for p in handicaps if p not in captains]
 
     team_a = [captains[0]]
@@ -317,7 +322,7 @@ def snake_team_draft(captains, handicaps):
     expected_score_diff = handicaps[captains[1]] - handicaps[captains[0]]
 
     # Snake order: A, B, B, A, A, B
-    order = ["A", "B", "B", "A", "A", "B"]
+    order = [("A", "B", "B", "A")[i % 4] for i in range(len(pool))]
 
     for turn in order:
         if turn == "A":
@@ -433,14 +438,9 @@ def play_match(pair_a, pair_b, handicaps, match_type="scramble"):
         strokes_b = max(par - 2, min(par + MAX_STROKES_OVER_PAR, strokes_b))
 
         # --- Determine hole result ---
-        if strokes_a < strokes_b:
-            hole_winner = "A"
-            match_score += 1
-        elif strokes_b < strokes_a:
-            hole_winner = "B"
-            match_score -= 1
-        else:
-            hole_winner = "HALVE"
+        outcome = hole_winner_from_strokes(strokes_a, strokes_b)
+        hole_winner = "HALVE" if outcome == "TIE" else outcome
+        match_score += 1 if outcome == "A" else -1 if outcome == "B" else 0
 
         hole_scorecard.append({
             "hole": i,
@@ -450,12 +450,9 @@ def play_match(pair_a, pair_b, handicaps, match_type="scramble"):
             "hole_winner": hole_winner,
             "match_score": match_score
         })
-    if match_score > 0:
-        pts_a, pts_b = 1,0
-    elif match_score < 0:
-        pts_a, pts_b = 0,1
-    else:
-        pts_a, pts_b = 0.5, 0.5
+    pts_a, pts_b = score_round([{"hole_winners": [
+        "TIE" if h["hole_winner"] == "HALVE" else h["hole_winner"]
+        for h in hole_scorecard]}])
 
     return pts_a, pts_b, hole_scorecard, None
 
@@ -522,49 +519,33 @@ def format_debug_df(df):
     return df
 
 def snake_draft_singles_matchups(team_a, team_b, handicaps, leader="A"):
+    """Initiating captain chooses a complete head-to-head matchup, in snake order.
+
+    Provisional heuristic: maximize expected immediate point margin using the
+    existing singles stroke model. This is not a full strategic lookahead.
     """
-    Captains snake-draft head-to-head singles matchups.
-    Returns list of tuples: [(player_a, player_b), ...] length 4.
-
-    team_a, team_b: lists of 4 players each
-    leader: "A" or "B" (leader after Round 2)
-    """
-
-    pool_a = team_a.copy()
-    pool_b = team_b.copy()
-
+    if leader not in ("A", "B"):
+        raise ValueError("Draft initiator must be A or B")
+    pool_a, pool_b = list(team_a), list(team_b)
+    other = "B" if leader == "A" else "A"
     matchups = []
-
-    def best_player(pool):
-        """Simple rational pick: lowest handicap available."""
-        return min(pool, key=lambda p: handicaps[p])
-
-    # Snake order for 4 matches
-    # Leader initiates matches 1 and 3
-    initiators = [
-        leader,
-        "B" if leader == "A" else "A",
-        leader,
-        "B" if leader == "A" else "A"
-    ]
-
-    for initiator in initiators:
-        if initiator == "A":
-            a_pick = best_player(pool_a)
-            pool_a.remove(a_pick)
-
-            b_pick = best_player(pool_b)
-            pool_b.remove(b_pick)
-        else:
-            b_pick = best_player(pool_b)
-            pool_b.remove(b_pick)
-
-            a_pick = best_player(pool_a)
-            pool_a.remove(a_pick)
-
+    for index in range(len(team_a)):
+        initiator = (leader, other, other, leader)[index % 4]
+        def utility(pair):
+            a, b = pair
+            # Estimate the same capped scoring used by play_match.
+            def relative_strokes(p):
+                return max(-2, min(MAX_STROKES_OVER_PAR,
+                    round((handicaps[p] - 10) * 0.3)))
+            diff = relative_strokes(b) - relative_strokes(a)
+            return diff if initiator == "A" else -diff
+        a_pick, b_pick = max(itertools.product(pool_a, pool_b), key=utility)
         matchups.append((a_pick, b_pick))
-
+        pool_a.remove(a_pick)
+        pool_b.remove(b_pick)
+    validate_team_matchups(team_a, team_b, [((a,), (b,)) for a, b in matchups], 1)
     return matchups
+
 def simulate_round3_singles_snake(team_a, team_b, handicaps, leader="A"):
     """
     Runs Round 3 singles using snake-drafted head-to-head matchups.
@@ -632,263 +613,72 @@ def play_locked_matchups(matchups, handicaps, match_type):
         })
     return total_a, total_b, all_hole_cards
 def solve_round_pairings(
-        
-    team_a,
-    team_b,
-    handicaps,
-    match_type="scramble",
-    initiative="A",
-    score_diff=0,
-    profile_a: Optional[StrategyProfile] = None,
-    profile_b: Optional[StrategyProfile] = None,
-    strategy=None,
-    decision_debug: Optional[Dict[str, Any]] = None
+    team_a, team_b, handicaps, match_type="scramble", initiative="A",
+    score_diff=0, profile_a=None, profile_b=None, strategy=None,
+    decision_debug=None
 ):
-    if strategy is None:
-        strategy = DEFAULT_STRATEGY_PROFILES["Balanced"]
-    def _decision_score(win_pct, exp_margin, variance, strategy):
-        # win_pct expected as 0..100 from your debug, convert to 0..1
-        wp = win_pct / 100.0
-        # Simple, controllable linear score:
-        #  - reward win probability and expected margin
-        # - penalize variance (risk)
-        return (
-            strategy["w_winprob"] * wp +
-            strategy["w_ev_margin"] * exp_margin -
-            strategy["w_variance"] * variance * 10.0  # scale variance appropriately
-        ) 
+    """Sequential maximin selection with best-response counters.
+
+    Candidate evaluations are local to a fixture; no whole-lineup lookahead.
+    Both sides use a consistent perspective and scoring scale.
     """
-    Sequential, strategic pairing selection.
-    """
-
-    agent_a = Agent("Team A")
-    agent_b = Agent("Team B")
-
-    profile_a = profile_a or StrategyProfile()
-    profile_b = profile_b or StrategyProfile()
-
+    if initiative not in ("A", "B"):
+        raise ValueError("Initiative must be A or B")
+    strategy = strategy or DEFAULT_STRATEGY_PROFILES["Balanced"]
+    agents = {"A": Agent("Team A"), "B": Agent("Team B")}
+    profiles = {"A": profile_a or StrategyProfile(), "B": profile_b or StrategyProfile()}
+    remaining = {"A": list(team_a), "B": list(team_b)}
     if decision_debug is not None:
         decision_debug.clear()
-        decision_debug["match_type"] = match_type
-        decision_debug["initiative"] = initiative
-        decision_debug["score_diff"] = score_diff
-
-    # --- Generate possible pairs ---
-    a_pairs = list(itertools.combinations(team_a, 2))
-    b_pairs = list(itertools.combinations(team_b, 2))
-
+        decision_debug.update(match_type=match_type, initiative=initiative, score_diff=score_diff)
     matchups = []
-    total_a, total_b = 0, 0
-
-    # ---- FIRST MATCH ----
-    if initiative == "A":
-        best_pair_a = None
-        best_u = -float("inf")
-
-        candidate_rows = []  # used only if decision_debug is not None
-
-        for pair_a in a_pairs:
-            # Opponent best response (min utility)
-            worst_case_u = float("inf")
-            worst_pair_b = None
-            worst_components = None
-
-            for pair_b in b_pairs:
-                u, comps = evaluate_pairing_utility(
-                    pair_a, pair_b, handicaps,
-                    agent_a, match_type, score_diff,
-                    profile=profile_a,
-                    return_components=True
-                )
-                if u < worst_case_u:
-                    worst_case_u = u
-                    worst_pair_b = pair_b
-                    worst_components = comps
-
-            if decision_debug is not None:
-                win_pct = worst_components["win_prob"] * 100 if worst_components else None
-                exp_margin = worst_components["exp_margin"] if worst_components else None
-                variance = worst_components["variance"] if worst_components else None
-                decision_score_wc = (
-                    _decision_score(win_pct, exp_margin, variance, strategy)
-                    if worst_components else None
-                )
-                candidate_rows.append({
-                    "Team A Pair": " & ".join(pair_a),
-                    "Worst B Response": " & ".join(worst_pair_b) if worst_pair_b else None,
-                    "Decision Score (Worst Case)": decision_score_wc,
-                    "Win %": win_pct,
-                    "Expected Margin": exp_margin,
-                    "Variance": variance,
-
-                })
-
-            if decision_score_wc is not None and decision_score_wc > best_u:
-                best_u = decision_score_wc
-                best_pair_a = pair_a
-
-        # Opponent chooses best counter (max utility from B perspective vs chosen A pair)
-        b_choice_rows = []
-        best_pair_b = None
-        best_b_u = -float("inf")
-
-        for pair_b in b_pairs:
-            u, comps = evaluate_pairing_utility(
-                best_pair_a, pair_b, handicaps,
-                agent_b, match_type, -score_diff,
-                profile=profile_b,
-                return_components=True
-            )
-
-            if decision_debug is not None:
-                win_pct = comps["win_prob"] * 100
-                exp_margin = comps["exp_margin"]
-                variance = comps["variance"]
-                decision_score = _decision_score(win_pct, exp_margin, variance, strategy)
-                b_choice_rows.append({
-                    "Team B Pair": " & ".join(pair_b),
-                    "Decision Score": decision_score,
-                    "Win %": win_pct,
-                    "Expected Margin": exp_margin,
-                    "Variance": variance,
-                })
-
-            if decision_score > best_b_u:
-                best_b_u = decision_score
-                best_pair_b = pair_b
-
-        if decision_debug is not None:
-            top_a = sorted(candidate_rows, key=lambda r: (r["Decision Score (Worst Case)"] is not None, r["Decision Score (Worst Case)"]), reverse=True)[:3]
-            top_b = sorted(b_choice_rows, key=lambda r: (r["Decision Score"] is not None, r["Decision Score"]), reverse=True)[:3]
-
+    for index in range(3):
+        first = initiative if index % 2 == 0 else ("B" if initiative == "A" else "A")
+        second = "B" if first == "A" else "A"
+        first_pairs = list(itertools.combinations(remaining[first], 2))
+        second_pairs = list(itertools.combinations(remaining[second], 2))
+        def evaluate(side, own, opponent):
+            diff = score_diff if side == "A" else -score_diff
+            _, components = evaluate_pairing_utility(
+                own, opponent, handicaps, agents[side], match_type, diff,
+                profile=profiles[side], return_components=True)
+            score = (strategy["w_winprob"] * components["win_prob"]
+                     + strategy["w_ev_margin"] * components["exp_margin"]
+                     - strategy["w_variance"] * components["variance"] * 10.0)
+            return score, components
+        candidates = []
+        for own in first_pairs:
+            worst = min(((opponent, *evaluate(first, own, opponent))
+                         for opponent in second_pairs), key=lambda item: item[1])
+            candidates.append((own, *worst))
+        chosen_first, _, _, _ = max(candidates, key=lambda item: item[2])
+        responses = [(opponent, *evaluate(second, opponent, chosen_first))
+                     for opponent in second_pairs]
+        chosen_second, _, _ = max(responses, key=lambda item: item[1])
+        chosen = {first: chosen_first, second: chosen_second}
+        matchups.append((chosen["A"], chosen["B"]))
+        for side in ("A", "B"):
+            remaining[side] = [p for p in remaining[side] if p not in chosen[side]]
+        if index == 0 and first == "A" and decision_debug is not None:
             decision_debug["first_match"] = {
-                "A_candidates_top3": top_a,
-                "A_chosen": " & ".join(best_pair_a),
-                "B_best_response_top3": top_b,
-                "B_chosen": " & ".join(best_pair_b)
+                "A_candidates_top3": [
+                    {"Team A Pair": " & ".join(p), "Worst B Response": " & ".join(q),
+                     "Decision Score (Worst Case)": u, "Win %": c["win_prob"],
+                     "Expected Margin": c["exp_margin"], "Variance": c["variance"]}
+                    for p, q, u, c in sorted(candidates, key=lambda x: x[2], reverse=True)[:3]],
+                "A_chosen": " & ".join(chosen["A"]),
+                "B_best_response_top3": [
+                    {"Team B Pair": " & ".join(p), "Decision Score": u,
+                     "Win %": c["win_prob"], "Expected Margin": c["exp_margin"],
+                     "Variance": c["variance"]}
+                    for p, u, c in sorted(responses, key=lambda x: x[1], reverse=True)[:3]],
+                "B_chosen": " & ".join(chosen["B"])
             }
-
-    else:
-        # Mirror logic if B has initiative (no debug instrumentation yet)
-        best_pair_b = None
-        best_u = -float("inf")
-
-        for pair_b in b_pairs:
-            worst_case_u = float("inf")
-            for pair_a in a_pairs:
-                u = evaluate_pairing_utility(
-                    pair_b, pair_a, handicaps,
-                    agent_b, match_type, -score_diff,
-                    profile=profile_b
-                )
-                worst_case_u = min(worst_case_u, u)
-
-        if decision_score_wc is not None and decision_score_wc > best_u:
-                best_u = worst_case_u
-                best_pair_b = pair_b
-
-        best_pair_a = max(
-            a_pairs,
-            key=lambda p: evaluate_pairing_utility(
-                p, best_pair_b, handicaps,
-                agent_a, match_type, score_diff,
-                profile=profile_a
-            )
-        )
-
-    matchups.append((best_pair_a, best_pair_b))
-
-    # ---- SECOND MATCH (remaining players) ----
-    rem_a = [p for p in team_a if p not in best_pair_a]
-    rem_b = [p for p in team_b if p not in best_pair_b]
-
-    pair_a2 = tuple(rem_a)
-    pair_b2 = tuple(rem_b)
-
-    matchups.append((pair_a2, pair_b2))
-
-    # ---- Play matches ----
-    all_hole_scores = []
-    for pair_a, pair_b in matchups:
-        pts_a, pts_b, hole_scorecard, _ = play_match(
-            pair_a, pair_b, handicaps, match_type
-        )
-        total_a += pts_a
-        total_b += pts_b
-        all_hole_scores.append({
-            "pair_a": pair_a,
-            "pair_b": pair_b,
-            "hole_scorecard": hole_scorecard
-        })
-
+    validate_team_matchups(team_a, team_b, matchups, 2)
+    total_a, total_b, all_hole_scores = play_locked_matchups(matchups, handicaps, match_type)
     return matchups, total_a, total_b, all_hole_scores
 
-
-
-def simulate_singles_draft(team_a_players, team_b_players, handicaps, winning_captain_team):
-    drafted_a, drafted_b = [], []
-    pool_a = copy.deepcopy(team_a_players)
-    pool_b = copy.deepcopy(team_b_players)
-    agent_a = Agent("Team A")
-    agent_b = Agent("Team B")
-
-    if winning_captain_team == "A":
-        score_diff = 1  # A is leading
-    elif winning_captain_team == "B":
-        score_diff = -1 # B is leading
-    # Standard order
-    draft_order_index = [0,1,1,0,0,1,1,0]
-    # If B is winning, B picks second in first slot? (Logic from original script: index flip)
-    if winning_captain_team == "B":
-        draft_order_index[0] = 1
-        draft_order_index[1] = 0
-
-    for index in draft_order_index:
-        if index == 0 and pool_a:
-            pick = None
-            best_u = -float("inf")
-            for candidate in pool_a:
-                u = evaluate_singles_pick(
-                    candidate,
-                    pool_a,
-                    pool_b,
-                    handicaps,
-                    agent_a,
-                    score_diff
-                )
-                if u > best_u:
-                    best_u = u
-                    pick = candidate
-        
-            drafted_a.append(pick)
-            pool_a.remove(pick)
-        elif index == 1 and pool_b:
-            pick = None
-            best_u = -float("inf")
-            for candidate in pool_b:
-                u = evaluate_singles_pick(
-                    candidate,
-                    pool_b,
-                    pool_a,
-                    handicaps,
-                    agent_b,
-                    -score_diff
-                )
-                if u > best_u:
-                    best_u = u
-                    pick = candidate
-            drafted_b.append(pick)
-            pool_b.remove(pick)
-
-    total_r3_points_a, total_r3_points_b = 0, 0
-    results = []
-    for pa, pb in zip(drafted_a, drafted_b):
-        p_a, p_b, _, _ = play_match((pa,), (pb,), handicaps, match_type="singles")
-        total_r3_points_a += p_a
-        total_r3_points_b += p_b
-        results.append((pa, pb, p_a, p_b))
-
-    return results, total_r3_points_a, total_r3_points_b
+# Legacy singles draft removed: simulate_round3_singles_snake is the single active path.
 
 # ---------------------------
 # WRAPPER FOR FULL TOURNAMENT
@@ -947,24 +737,29 @@ def run_full_tournament(handicaps):
     # 5. Check winner for R3 draft advantage
     curr_a = r1_pts_a + r2_pts_a
     curr_b = r1_pts_b + r2_pts_b
-    leader = "A" if curr_a >= curr_b else "B"
+    leader = result_for_scores(curr_a, curr_b)
+    # Provisional policy: leading captain chooses to initiate; a tie uses a coin flip.
+    first_picker = random.choice(("A", "B")) if leader == "TIE" else leader
 
     # 6. Round 3 (Singles)
     r3_results, r3_pts_a, r3_pts_b, r3_matchups, r3_holes = simulate_round3_singles_snake(
-        team_a, team_b, handicaps, leader
+        team_a, team_b, handicaps, first_picker
     )
 
-    total_a = curr_a + r3_pts_a
-    total_b = curr_b + r3_pts_b
-    
-        # --- Tournament Points (per-hole, must sum to 72 overall) ---
-    r1_tp_a, r1_tp_b = compute_round_tournament_points(r1_holes, expected_matches=2)
-    r2_tp_a, r2_tp_b = compute_round_tournament_points(r2_holes, expected_matches=2)
-    r3_tp_a, r3_tp_b = compute_round_tournament_points(r3_holes, expected_matches=4)
-
-    tournament_pts_a = r1_tp_a + r2_tp_a + r3_tp_a
-    tournament_pts_b = r1_tp_b + r2_tp_b + r3_tp_b
-
+    validate_team_matchups(team_a, team_b, r1_matchups, 2)
+    r2_matchups = [(m["pair_a"], m["pair_b"]) for m in r2_holes]
+    validate_team_matchups(team_a, team_b, r2_matchups, 2)
+    validate_locked_matchups(r1_matchups, r2_matchups)
+    validate_team_matchups(team_a, team_b, [((a,), (b,)) for a, b in r3_matchups], 1)
+    def scoring_cards(round_holes):
+        return [{"hole_winners": [
+            "TIE" if h["hole_winner"] == "HALVE" else h["hole_winner"]
+            for h in match["hole_scorecard"]]} for match in round_holes]
+    total_a, total_b = score_tournament([scoring_cards(r) for r in (r1_holes, r2_holes, r3_holes)])
+    if (total_a, total_b) != (curr_a + r3_pts_a, curr_b + r3_pts_b):
+        raise ValueError("Round points disagree with tournament score")
+    tournament_pts_a, tournament_pts_b = total_a, total_b
+    outcome = result_for_scores(total_a, total_b)
 
     return {
         "team_a": team_a, "team_b": team_b,
@@ -977,14 +772,17 @@ def run_full_tournament(handicaps):
             "r1": decision_debug_r1
         },
         "final": (total_a, total_b),
-        "winner": "Team A" if total_a > total_b else "Team B"
+        "round3_first_picker": first_picker,
+        "round2_leader": leader,
+        "winner": {"A": "Team A", "B": "Team B", "TIE": "Tie"}[outcome]
         
     }
 
 # ---------------------------
 # STREAMLIT UI
 # ---------------------------
-st.title("⛳ Golf Tournament Simulator")
+st.title("⛳ 2027 Invitational Strategy Simulator")
+st.caption(f"12 golfers · 108 points available · {winning_threshold(108):g} to win outright")
 
 # --- SIDEBAR CONFIG ---
 st.sidebar.header("Configuration")
@@ -992,7 +790,10 @@ with st.sidebar.form("config_form"):
     with st.expander("### Edit Handicaps"):
         custom_handicaps = {}
         for p, h in DEFAULT_PLAYERS.items():
-            custom_handicaps[p] = st.number_input(f"{p}", value=h, step=1)
+            name = st.text_input(f"Player name ({p})", value=p, key=f"name_{p}").strip()
+            handicap = st.number_input(f"Handicap ({p})", value=h, step=1, key=f"hcp_{p}")
+            if name and name not in custom_handicaps:
+                custom_handicaps[name] = handicap
     st.markdown("## Strategy")
     st.session_state.strategy_profile = st.expander(
         "Variance profile", expanded=False).selectbox(
@@ -1032,6 +833,9 @@ tab1, tab2 = st.tabs(["Single Match View", "Monte Carlo Analysis"])
 with tab1:
     if run_btn:
         random.seed(random.randint(0, 10000)) # New seed every click
+        if len(custom_handicaps) != 12:
+            st.error("Enter 12 unique, nonempty player names.")
+            st.stop()
         data = run_full_tournament(custom_handicaps)
         
         r1_matchups, r1_pts_a, r1_pts_b, r1_holes = data['r1']
@@ -1221,6 +1025,7 @@ with tab1:
         # Round 3
         st.markdown("### Round 3: Singles")
         st.markdown("### Drafted Round 3 Matchups")
+        st.caption(f"Round 2 leader: {data['round2_leader']} · First pick: Team {data['round3_first_picker']}")
         st.dataframe(
             pd.DataFrame(
                 [{"Match": i + 1, "Team A": a, "Team B": b} for i, (a, b) in enumerate(r3_matchups)]
@@ -1264,13 +1069,16 @@ with tab1:
         st.divider()
         st.subheader("Final Scores")
         m1, m2, m3 = st.columns(3)
-        m1.metric("Team A Final", tp_a, f"+{fa}")
-        m2.metric("Team B Final", tp_b, f"+{fb}")
+        m1.metric("Team A Final", tp_a)
+        m2.metric("Team B Final", tp_b)
         m3.write(f"### Winner: {data['winner']}")
 
 # TAB 2: MONTE CARLO
 with tab2:
     if run_multi_btn:
+        if len(custom_handicaps) != 12:
+            st.error("Enter 12 unique, nonempty player names.")
+            st.stop()
         st.write(f"Running {num_sims} simulations...")
         progress_bar = st.progress(0)
         
