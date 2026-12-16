@@ -1,4 +1,5 @@
 from statistics import variance
+from performance_model import sample_strokes, matchup_statistics
 from tournament_rules import (hole_winner_from_strokes, score_round, score_tournament,
     result_for_scores, validate_team_matchups, validate_locked_matchups, winning_threshold)
 import streamlit as st
@@ -231,7 +232,8 @@ def evaluate_pairing_utility(
     score_diff,
     profile: Optional[StrategyProfile] = None,
     n_sims: int = 15,
-    return_components: bool = False
+    return_components: bool = False,
+    consistency=None
 ):
     """
     Explicit utility for a matchup based on *per-hole tournament points*.
@@ -249,26 +251,10 @@ def evaluate_pairing_utility(
     agent.risk_aversion = adjusted_risk_aversion(profile, score_diff)
     ra = agent.risk_aversion
 
-    margins = []
-    wins = 0
-
-    for _ in range(n_sims):
-        _, _, hole_scorecard, _ = play_match(pair_self, pair_opp, handicaps, match_type)
-        tp_self, tp_opp = tournament_points_from_hole_scorecard(hole_scorecard)
-        margin = tp_self - tp_opp
-        margins.append(margin)
-        if margin > 0:
-            wins += 1
-
-    if len(margins) == 0:
-        if return_components:
-            return 0.0, {"win_prob": 0.0, "exp_margin": 0.0, "variance": 0.0, "risk_aversion": ra}
-        return 0.0
-
-    s = pd.Series(margins)
-    win_prob = wins / len(margins)
-    exp_margin = float(s.mean())
-    variance = float(s.var()) if len(s) > 1 else 0.0
+    stats = matchup_statistics(pair_self, pair_opp, handicaps, match_type, consistency)
+    win_prob = stats["win_prob"]
+    exp_margin = stats["exp_margin"]
+    variance = stats["variance"]
 
     utility = (
         profile.win_weight * win_prob +
@@ -376,14 +362,8 @@ def snake_team_draft(captains, handicaps):
     return [team_a, team_b], pool
 
 
-def simulate_hole_score_scramble(pair, handicaps):
-    base = min(handicaps[pair[0]], handicaps[pair[1]])
-    variation = random.gauss(0, 1.5)
-    return base + variation
+# Gross-score sampling now lives in performance_model.py.
 
-def simulate_hole_score_alt(pair, handicaps):
-    if len(pair) == 1: return handicaps[pair[0]]
-    return (handicaps[pair[0]] + handicaps[pair[1]]) / 2
 def make_unique_columns(cols):
     counts = {}
     out = []
@@ -413,7 +393,7 @@ def generate_pars(num_holes):
     random.shuffle(pars)
     return pars[ :num_holes]
 
-def play_match(pair_a, pair_b, handicaps, match_type="scramble"):
+def play_match(pair_a, pair_b, handicaps, match_type="scramble", consistency=None):
     pars = generate_pars(HOLES_PER_MATCH)
 
     match_score = 0  # + = Team A up, - = Team B up
@@ -421,21 +401,8 @@ def play_match(pair_a, pair_b, handicaps, match_type="scramble"):
 
     for i, par in enumerate(pars, start=1):
 
-        # --- Simulate strokes ---
-        if match_type == "scramble":
-            perf_a = simulate_hole_score_scramble(pair_a, handicaps)
-            perf_b = simulate_hole_score_scramble(pair_b, handicaps)
-        else:
-            perf_a = simulate_hole_score_alt(pair_a, handicaps)
-            perf_b = simulate_hole_score_alt(pair_b, handicaps)
-
-        # Convert performance → strokes relative to par
-        strokes_a = round(par + (perf_a - 10) * 0.3)
-        strokes_b = round(par + (perf_b - 10) * 0.3)
-
-        # Floor & ceiling (triple bogey cap)
-        strokes_a = max(par - 2, min(par + MAX_STROKES_OVER_PAR, strokes_a))
-        strokes_b = max(par - 2, min(par + MAX_STROKES_OVER_PAR, strokes_b))
+        strokes_a = sample_strokes(pair_a, handicaps, match_type, par, consistency)
+        strokes_b = sample_strokes(pair_b, handicaps, match_type, par, consistency)
 
         # --- Determine hole result ---
         outcome = hole_winner_from_strokes(strokes_a, strokes_b)
@@ -518,7 +485,7 @@ def format_debug_df(df):
 
     return df
 
-def snake_draft_singles_matchups(team_a, team_b, handicaps, leader="A"):
+def snake_draft_singles_matchups(team_a, team_b, handicaps, leader="A", consistency=None):
     """Initiating captain chooses a complete head-to-head matchup, in snake order.
 
     Provisional heuristic: maximize expected immediate point margin using the
@@ -533,11 +500,7 @@ def snake_draft_singles_matchups(team_a, team_b, handicaps, leader="A"):
         initiator = (leader, other, other, leader)[index % 4]
         def utility(pair):
             a, b = pair
-            # Estimate the same capped scoring used by play_match.
-            def relative_strokes(p):
-                return max(-2, min(MAX_STROKES_OVER_PAR,
-                    round((handicaps[p] - 10) * 0.3)))
-            diff = relative_strokes(b) - relative_strokes(a)
+            diff = matchup_statistics((a,), (b,), handicaps, "singles", consistency)["exp_margin"]
             return diff if initiator == "A" else -diff
         a_pick, b_pick = max(itertools.product(pool_a, pool_b), key=utility)
         matchups.append((a_pick, b_pick))
@@ -546,7 +509,7 @@ def snake_draft_singles_matchups(team_a, team_b, handicaps, leader="A"):
     validate_team_matchups(team_a, team_b, [((a,), (b,)) for a, b in matchups], 1)
     return matchups
 
-def simulate_round3_singles_snake(team_a, team_b, handicaps, leader="A"):
+def simulate_round3_singles_snake(team_a, team_b, handicaps, leader="A", consistency=None):
     """
     Runs Round 3 singles using snake-drafted head-to-head matchups.
 
@@ -558,7 +521,7 @@ def simulate_round3_singles_snake(team_a, team_b, handicaps, leader="A"):
       r3_holes: list of dicts, each dict has:
           {"pair_a": (a,), "pair_b": (b,), "hole_scorecard": [...]}
     """
-    matchups = snake_draft_singles_matchups(team_a, team_b, handicaps, leader)
+    matchups = snake_draft_singles_matchups(team_a, team_b, handicaps, leader, consistency)
 
     total_a, total_b = 0.0, 0.0
     r3_results = []
@@ -566,7 +529,7 @@ def simulate_round3_singles_snake(team_a, team_b, handicaps, leader="A"):
     
     for a_player, b_player in matchups:
         pts_a, pts_b, hole_scorecard, _ = play_match(
-            (a_player,), (b_player,), handicaps, match_type="singles"
+            (a_player,), (b_player,), handicaps, match_type="singles", consistency=consistency
         )
         total_a += pts_a
         total_b += pts_b
@@ -599,12 +562,12 @@ def total_points_from_r3_results(r3_results):
 
 
 
-def play_locked_matchups(matchups, handicaps, match_type):
+def play_locked_matchups(matchups, handicaps, match_type, consistency=None):
     total_a, total_b = 0, 0
     all_hole_cards = []
     for (pair_a, pair_b) in matchups:
         pts_a, pts_b, hole_scorecard, _ = play_match(
-    pair_a, pair_b, handicaps, match_type)
+    pair_a, pair_b, handicaps, match_type, consistency)
         total_a += pts_a
         total_b += pts_b
         all_hole_cards.append({
@@ -615,7 +578,7 @@ def play_locked_matchups(matchups, handicaps, match_type):
 def solve_round_pairings(
     team_a, team_b, handicaps, match_type="scramble", initiative="A",
     score_diff=0, profile_a=None, profile_b=None, strategy=None,
-    decision_debug=None
+    decision_debug=None, consistency=None
 ):
     """Sequential maximin selection with best-response counters.
 
@@ -641,7 +604,7 @@ def solve_round_pairings(
             diff = score_diff if side == "A" else -score_diff
             _, components = evaluate_pairing_utility(
                 own, opponent, handicaps, agents[side], match_type, diff,
-                profile=profiles[side], return_components=True)
+                profile=profiles[side], return_components=True, consistency=consistency)
             score = (strategy["w_winprob"] * components["win_prob"]
                      + strategy["w_ev_margin"] * components["exp_margin"]
                      - strategy["w_variance"] * components["variance"] * 10.0)
@@ -675,7 +638,7 @@ def solve_round_pairings(
                 "B_chosen": " & ".join(chosen["B"])
             }
     validate_team_matchups(team_a, team_b, matchups, 2)
-    total_a, total_b, all_hole_scores = play_locked_matchups(matchups, handicaps, match_type)
+    total_a, total_b, all_hole_scores = play_locked_matchups(matchups, handicaps, match_type, consistency)
     return matchups, total_a, total_b, all_hole_scores
 
 # Legacy singles draft removed: simulate_round3_singles_snake is the single active path.
@@ -683,7 +646,7 @@ def solve_round_pairings(
 # ---------------------------
 # WRAPPER FOR FULL TOURNAMENT
 # ---------------------------
-def run_full_tournament(handicaps):
+def run_full_tournament(handicaps, consistency=None):
     # 1. Vote
     modes = assign_voter_modes(list(handicaps.keys()))
     captains, votes = vote_for_captains(modes, handicaps)
@@ -723,14 +686,15 @@ def run_full_tournament(handicaps):
         profile_a=profile_a,
         profile_b=profile_b,
         strategy=get_strategy(),
-        decision_debug=decision_debug_r1
+        decision_debug=decision_debug_r1,
+        consistency=consistency
     )
 
 
     # 4. Round 2 (Alt)
     r2_pts_a, r2_pts_b, r2_holes = play_locked_matchups(
     r1_matchups, handicaps,
-    match_type="alt",
+    match_type="alt", consistency=consistency,
 )
 
 
@@ -743,7 +707,7 @@ def run_full_tournament(handicaps):
 
     # 6. Round 3 (Singles)
     r3_results, r3_pts_a, r3_pts_b, r3_matchups, r3_holes = simulate_round3_singles_snake(
-        team_a, team_b, handicaps, first_picker
+        team_a, team_b, handicaps, first_picker, consistency
     )
 
     validate_team_matchups(team_a, team_b, r1_matchups, 2)
@@ -787,13 +751,17 @@ st.caption(f"12 golfers · 108 points available · {winning_threshold(108):g} to
 # --- SIDEBAR CONFIG ---
 st.sidebar.header("Configuration")
 with st.sidebar.form("config_form"):
-    with st.expander("### Edit Handicaps"):
+    with st.expander("### Edit Players"):
         custom_handicaps = {}
+        custom_consistency = {}
+        st.caption("Consistency: 0.7 = steadier, 1.0 = standard, 1.5 = more variable. Provisional gross-score model; not calibrated.")
         for p, h in DEFAULT_PLAYERS.items():
             name = st.text_input(f"Player name ({p})", value=p, key=f"name_{p}").strip()
             handicap = st.number_input(f"Handicap ({p})", value=h, step=1, key=f"hcp_{p}")
+            spread = st.slider(f"Scoring variability ({p})", 0.5, 2.0, 1.0, 0.1, key=f"spread_{p}")
             if name and name not in custom_handicaps:
                 custom_handicaps[name] = handicap
+                custom_consistency[name] = spread
     st.markdown("## Strategy")
     st.session_state.strategy_profile = st.expander(
         "Variance profile", expanded=False).selectbox(
@@ -836,7 +804,7 @@ with tab1:
         if len(custom_handicaps) != 12:
             st.error("Enter 12 unique, nonempty player names.")
             st.stop()
-        data = run_full_tournament(custom_handicaps)
+        data = run_full_tournament(custom_handicaps, custom_consistency)
         
         r1_matchups, r1_pts_a, r1_pts_b, r1_holes = data['r1']
         r2_matches, r2_pts_a, r2_pts_b, r2_holes = data['r2']
@@ -1088,7 +1056,7 @@ with tab2:
 
         for i in range(num_sims):
             # No fixed seed here, we want variance
-            res = run_full_tournament(custom_handicaps)
+            res = run_full_tournament(custom_handicaps, custom_consistency)
             diff = res['final'][0] - res['final'][1] # A - B
             results.append(res)
             winners.append(res['winner'])
