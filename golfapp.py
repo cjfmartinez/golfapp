@@ -1,5 +1,5 @@
 from statistics import variance
-from performance_model import sample_strokes, matchup_statistics
+from performance_model import sample_strokes, matchup_statistics, hole_distribution, RELATIVE_SCORES
 from war_room import outcome_odds, best_singles_lineups, draft_options, partnership_plan
 from tournament_rules import (hole_winner_from_strokes, score_round, score_tournament,
     result_for_scores, validate_team_matchups, validate_locked_matchups, winning_threshold)
@@ -68,7 +68,7 @@ DEFAULT_PLAYERS = {
 }
 VOTER_MODES = ["Rational", "Reverse", "Chaotic", "Random"]
 HOLES_PER_MATCH = 9
-MAX_STROKES_OVER_PAR = 3  # Triple bogey cap
+MAX_STROKES_OVER_PAR = 6  # Model blow-up hole cap
 SCRAMBLE_VARIANCE = 0.6   # dampens scramble chaos
 HOLE_PARS = [4, 5, 4, 3, 5, 3, 4, 4, 4]
 
@@ -819,8 +819,10 @@ st.markdown("""
 </div>
 """, unsafe_allow_html=True)
 
-CONSISTENCY_LEVELS = {"Very consistent": 0.5, "Consistent": 0.7,
-                      "Typical": 1.0, "Volatile": 1.5, "Very volatile": 2.0}
+CONSISTENCY_LEVELS = {"Very steady": 0.5, "Steady": 0.7,
+                      "Balanced": 1.0, "Boom or bust": 1.5, "Highly unpredictable": 2.0}
+DEFAULT_SCORING_STYLES = {"Carlos": "Boom or bust", "Jeff": "Boom or bust", "Willis": "Steady"}
+LEGACY_SCORING_STYLES = dict(zip(["Very consistent","Consistent","Typical","Volatile","Very volatile"], CONSISTENCY_LEVELS))
 PROFILE_NAMES = list(DEFAULT_STRATEGY_PROFILES)
 
 def section_heading(title, description=""):
@@ -884,9 +886,12 @@ simulator, analysis, war_room, balance = st.tabs([
     "Simulator", "Teams", "War Room", "Balance"])
 
 with simulator:
-    section_heading("Step 1 · Confirm the players", "Review each golfer's handicap and consistency.")
+    section_heading("Step 1 · Confirm the players", "Review each golfer's handicap and hole-to-hole scoring style.")
     roster = st.session_state.setdefault("roster_confirmed_v2", {})
     defaults = list(DEFAULT_PLAYERS.items())
+    for i, (name, hcp, style) in list(roster.items()):
+        if style in LEGACY_SCORING_STYLES:
+            roster[i] = (name, hcp, LEGACY_SCORING_STYLES[style])
     pending = [i for i in range(len(defaults)) if i not in roster]
     confirmed_count = len(roster)
     st.progress(confirmed_count / len(defaults), text=f"{confirmed_count} of 12 golfers confirmed")
@@ -896,7 +901,7 @@ with simulator:
     active_idx = edit_idx if edit_idx is not None else (pending[0] if pending else None)
     if active_idx is not None:
         p, h = defaults[active_idx]
-        saved = roster.get(active_idx, (p, float(h), "Typical"))
+        saved = roster.get(active_idx, (p, float(h), DEFAULT_SCORING_STYLES.get(p, "Balanced")))
         revision = st.session_state.get("roster_revision_v2", 0)
         widget_key = f"roster_v2_{active_idx}_{revision}"
         from html import escape
@@ -907,21 +912,32 @@ with simulator:
                 value=float(saved[1]), step=0.1, format="%.1f", key=widget_key+"_hcp")
             st.markdown(f"**Think roughly {72+handicap:g} on a good round at a par-72 course.**")
             st.caption("Handicap reflects scoring potential, not average score. Use your best estimate if they don't have an official handicap.")
-            level = st.selectbox("How much does their score vary from round to round?", list(CONSISTENCY_LEVELS),
+            level = st.selectbox("How do they score from hole to hole?", list(CONSISTENCY_LEVELS),
                 index=list(CONSISTENCY_LEVELS).index(saved[2]), key=widget_key+"_level")
             guidance = {
-                "Very consistent": "Their scores are usually within about 2 strokes of their usual score.",
-                "Consistent": "Their scores are usually within about 3–4 strokes of their usual score.",
-                "Typical": "Their scores often vary by about 5–6 strokes from their usual score.",
-                "Volatile": "Their scores can swing about 7–9 strokes from their usual score.",
-                "Very volatile": "Their scores can swing 10 or more strokes from their usual score."
+                "Very steady": "Most holes look alike. Rarely has standout holes or major blow-ups.",
+                "Steady": "Usually scores predictably, with occasional good holes or mistakes.",
+                "Balanced": "A normal mix of good holes, average holes and mistakes.",
+                "Boom or bust": "Can make pars or better, but regularly gives strokes back on blow-up holes.",
+                "Highly unpredictable": "Frequently alternates between excellent holes and major mistakes."
             }
             st.markdown(f"**{guidance[level]}**")
-            with st.expander("How to choose scoring consistency", expanded=False):
-                st.markdown("Compare their last five or so rounds on similar courses. Think about how far above or below their own usual score they finish, not how close they are to par or their handicap target.")
+            weights = hole_distribution(("preview",), {"preview": handicap}, "singles",
+                                        {"preview": CONSISTENCY_LEVELS[level]})
+            labels = ["Eagle+", "Birdie", "Par", "Bogey", "Double", "Triple", "+4", "+5", "+6 or worse"]
+            chart = pd.DataFrame({"Hole score": labels, "Chance": [100*p for p in weights]})
+            fig = px.bar(chart, x="Hole score", y="Chance", color_discrete_sequence=["#176345"],
+                         labels={"Chance":"Chance (%)"})
+            fig.update_layout(height=205, margin=dict(l=8,r=8,t=8,b=8), showlegend=False,
+                              paper_bgcolor="#F7F3E9", plot_bgcolor="#F7F3E9",
+                              xaxis=dict(title=None, tickangle=-35), yaxis=dict(title=None, ticksuffix="%"))
+            st.plotly_chart(fig, width="stretch", config={"displayModeBar":False})
+            st.caption("Modeled hole scoring tendencies, not actual scorecard statistics.")
+            with st.expander("How to choose scoring style", expanded=False):
+                st.markdown("Think about individual holes, not your final round score. Two golfers can both shoot 102: one makes pars and blow-up holes, while the other makes mostly bogeys and doubles.")
                 for label, explanation in guidance.items():
                     st.markdown(f"**{label}:** {explanation}")
-                st.caption("These stroke ranges are illustrative guides for choosing a setting, not calibrated round-score predictions. The current model uses consistency to vary hole-level scoring.")
+                st.caption("Round-to-round consistency is separate and is not currently modeled independently.")
             if st.button("Save changes" if edit_idx is not None else "Confirm & next golfer",
                 type="primary", width="stretch", key=widget_key+"_confirm"):
                 cleaned = name.strip()
@@ -942,7 +958,7 @@ with simulator:
         if st.button("Accept remaining defaults", key="roster_accept_v2"):
             for i in pending:
                 p,h = defaults[i]
-                roster[i] = (p,float(h),"Typical")
+                roster[i] = (p,float(h),DEFAULT_SCORING_STYLES.get(p,"Balanced"))
             st.session_state["roster_revision_v2"] = st.session_state.get("roster_revision_v2",0)+1
             st.rerun()
     if roster:
@@ -1052,14 +1068,14 @@ with analysis:
         c = settings["consistency"].copy()
         names = list(h)
         section_heading("1 · Choose your teams", "Start with the saved teams or construct different rosters.")
-        with st.expander("Optional · Adjust player skill or consistency"):
+        with st.expander("Optional · Adjust player skill or scoring style"):
             reverse_levels = {value: label for label, value in CONSISTENCY_LEVELS.items()}
             edited = st.data_editor(pd.DataFrame([{"Player": p, "Handicap": float(h[p]),
-                "Consistency": reverse_levels.get(c[p], "Typical")} for p in names]),
+                "Consistency": reverse_levels.get(c[p], "Balanced")} for p in names]),
                 disabled=["Player"], hide_index=True, num_rows="fixed", width="stretch",
                 key="analysis_players_" + v,
                 column_config={"Handicap": st.column_config.NumberColumn("Handicap", min_value=-10.0, max_value=54.0, step=0.1, required=True),
-                    "Consistency": st.column_config.SelectboxColumn("Consistency", options=list(CONSISTENCY_LEVELS), required=True)})
+                    "Consistency": st.column_config.SelectboxColumn("Scoring style", options=list(CONSISTENCY_LEVELS), required=True)})
             valid_players = edited["Handicap"].notna().all() and edited["Consistency"].isin(CONSISTENCY_LEVELS).all()
             if valid_players:
                 h = dict(zip(names, edited["Handicap"]))
