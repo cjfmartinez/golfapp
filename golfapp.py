@@ -18,7 +18,7 @@ from typing import Optional, Dict, Any
 if 'seed' not in st.session_state:
     st.session_state.seed = 42
 
-st.set_page_config(page_title="Golf Tourney Sim", layout="wide")
+st.set_page_config(page_title="Insertion Invitational", page_icon="⛳", layout="wide", initial_sidebar_state="collapsed")
 # ---------------------------
 # STRATEGY / VARIANCE KNOBS
 # ---------------------------
@@ -746,15 +746,49 @@ def run_full_tournament(handicaps, consistency=None, *, captains=None, teams=Non
 # Scoped responsive header: no global overrides to Streamlit widgets.
 st.markdown("""
 <style>
-.inv-header { text-align:center; max-width:1100px; margin:0 auto 1rem; }
+.block-container { max-width: 1150px; padding-top: 2rem; padding-bottom: 4rem; }
+.inv-header { text-align:center; background:#123C2C; color:#F7F3E9; border:1px solid #BDA46A; border-radius:12px; padding:1.2rem 1rem; margin:0 auto .75rem; }
+.inv-header h1 { color:#F7F3E9 !important; font-family:Georgia,serif; font-weight:600; letter-spacing:.035em; }
+.inv-header .inv-wordmark { color:#DEC58C; font-family:Georgia,serif; font-size:1.25rem; letter-spacing:.17em; }
+.inv-header .inv-location { color:#F7F3E9; font-size:.8rem; letter-spacing:.08em; }
+.inv-section { background:#E6EBDD; border-left:4px solid #A98945; border-radius:5px; padding:.75rem 1rem; margin:.9rem 0 .5rem; }
+.inv-section strong { display:block; font-size:1.1rem; color:#173D2C; }
+.inv-section span { font-size:.9rem; color:#354C3D; }
+[data-testid="stVerticalBlockBorderWrapper"] { border-color:#CBBE9F !important; }
+[data-testid="stWidgetLabel"] p { font-weight:600; font-size:.92rem; }
+[data-testid="stTextInput"] input, [data-testid="stNumberInput"] input { background:#FFFDF7; }
+[data-baseweb="select"] > div { background:#FFFDF7; border-color:#B8AF98; }
+[data-testid="stTextInput"] [data-baseweb="input"], [data-testid="stNumberInput"] [data-baseweb="input"] { border-color:#B8AF98; }
+[data-testid="stTabs"] [role="tablist"] { gap:.3rem; flex-wrap:wrap; border-bottom:1px solid #CBBE9F; }
+[data-testid="stTabs"] [role="tab"] { padding:.65rem .9rem; border-radius:6px 6px 0 0; font-weight:600; }
+[data-testid="stTabs"] [role="tab"][aria-selected="true"] { background:#123C2C; color:#FFFDF7; }
+[data-testid="stTabs"] [role="tab"][aria-selected="true"] p { color:#FFFDF7; }
+[data-testid="stMetric"] { background:#FFFDF7; border:1px solid #CBBE9F; border-radius:8px; padding:.8rem; }
+[data-testid="stExpander"] details { background:#FFFDF7; border-color:#CBBE9F; }
+.inv-teams { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.75rem; margin:.5rem 0 1rem; }
+.inv-team { background:#FFFDF7; border:1px solid #CBBE9F; border-radius:8px; overflow:hidden; }
+.inv-team h4 { padding:.65rem .8rem; margin:0; background:#123C2C; color:#FFFDF7; font-size:1rem; }
+.inv-team.gold h4 { background:#D5BB83; color:#21372C; }
+.inv-team ul { list-style:none; padding:.4rem .8rem; margin:0; }
+.inv-team li { padding:.25rem 0; border-bottom:1px solid #E9E2D2; overflow-wrap:anywhere; }
+.inv-team li:last-child { border:0; }
+@media(max-width:600px) {
+ .block-container { padding:1rem .75rem 3rem; }
+ [data-testid="stTabs"] [role="tab"] { padding:.45rem .55rem; }
+ .inv-team h4 { font-size:.85rem; }
+ .inv-team li { font-size:.85rem; }
+}
 .inv-header h1 { text-align:center; margin:0; padding-bottom:.25rem; }
 .inv-header p { margin:.35rem 0; }
 .inv-rules { max-width:1100px; margin:0 auto; text-align:center; }
 .inv-rules table { width:100%; table-layout:fixed; border-collapse:collapse; font-size:clamp(.78rem, 1.5vw, 1rem); }
 .inv-rules th, .inv-rules td { text-align:center; vertical-align:middle; padding:.65rem .35rem; border-bottom:1px solid rgba(128,128,128,.25); overflow-wrap:break-word; }
-.inv-rules th { font-weight:600; }
+.inv-rules th { font-weight:600; background:#123C2C; color:#FFFDF7; }
+.inv-rules tbody tr { background:#FFFDF7; }
+.inv-rules tbody tr:last-child { background:#E9E2D2; }
 .inv-points { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.5rem; margin:1rem 0; }
-.inv-points div { text-align:center; border:1px solid rgba(128,128,128,.25); border-radius:8px; padding:.6rem .25rem; }
+.inv-points div { text-align:center; background:#E6EBDD; border:1px solid #CBBE9F; border-radius:8px; padding:.45rem .25rem; }
+.inv-points div:last-child { background:#E4D3A8; }
 .inv-points strong { display:block; font-size:clamp(1.15rem,2.6vw,1.7rem); }
 .inv-points span { display:block; font-size:.85rem; }
 .inv-draft { font-size:.9rem; margin:.5rem 0; }
@@ -767,15 +801,36 @@ st.markdown("""
 }
 </style>
 <div class="inv-header">
-<h1>Insertion Invitational</h1>
-<p><small>MESQUITE, NEVADA · 2027 | Tournament strategy simulator</small></p>
-<p>Explore the field, test your teams and prepare for the draft.</p>
+<h1>INSERTION</h1>
+<div class="inv-wordmark">INVITATIONAL</div>
+<p class="inv-location">MESQUITE, NEVADA · 2027</p>
+<p>Explore the field. Build your team. Find your edge.</p>
 </div>
 """, unsafe_allow_html=True)
 
 CONSISTENCY_LEVELS = {"Very consistent": 0.5, "Consistent": 0.7,
                       "Typical": 1.0, "Volatile": 1.5, "Very volatile": 2.0}
 PROFILE_NAMES = list(DEFAULT_STRATEGY_PROFILES)
+
+def section_heading(title, description=""):
+    from html import escape
+    st.markdown(f'<div class="inv-section"><strong>{escape(title)}</strong><span>{escape(description)}</span></div>', unsafe_allow_html=True)
+
+def show_team_cards(team_a, team_b, captains=None, handicaps=None):
+    from html import escape
+    cards = []
+    for idx, team in enumerate((team_a, team_b)):
+        side = "AB"[idx]
+        title = f"Team {side}" + (f" · {captains[idx]}" if captains else "")
+        members = []
+        for p in team:
+            suffix = f" · {handicaps[p]:g} HCP" if handicaps is not None else ""
+            if captains and p == captains[idx]:
+                suffix += " · Captain"
+            members.append(f"<li>{escape(str(p)+suffix)}</li>")
+        cards.append(f'<div class="inv-team {"gold" if idx else ""}"><h4>{escape(title)}</h4><ul>{"".join(members)}</ul></div>')
+    st.markdown('<div class="inv-teams">'+"".join(cards)+"</div>",unsafe_allow_html=True)
+
 with st.container(border=True):
     st.markdown("""
 <div class="inv-rules">
@@ -816,7 +871,7 @@ simulator, analysis, war_room, balance = st.tabs([
 with simulator:
     st.subheader("Build your tournament")
     st.write("Set the field and captain selection, then generate a sample tournament. Its teams and settings become your starting scenario in the other tabs.")
-    st.subheader("Player field")
+    section_heading("1 · Player field", "Edit names, handicaps and consistency.")
     st.caption("Think about your last five rounds on similar courses. Are your scores usually close together, or do they swing widely?")
     with st.expander("How to choose scoring consistency"):
         st.markdown("**Very consistent:** tightly clustered scores · **Consistent:** fairly steady · **Typical:** normal ups and downs · **Volatile:** large swings · **Very volatile:** dramatic swings. These are subjective estimates, not measured statistics.")
@@ -841,7 +896,7 @@ with simulator:
     custom_handicaps = {name: h for name, h, _ in roster_rows} if valid else {}
     custom_consistency = {name: CONSISTENCY_LEVELS[level] for name, _, level in roster_rows} if valid else {}
     st.caption("12 player slots · Initial names and handicaps include legacy values and placeholders.")
-    st.subheader("Captain selection")
+    section_heading("2 · Captain selection", "Choose your captains or let the simulator elect them.")
     selection = st.radio("How should captains be selected?", ["Simulated election", "Choose captains"], horizontal=True)
     selected_captains = None
     if selection == "Choose captains" and valid:
@@ -925,7 +980,8 @@ with analysis:
         h = settings["handicaps"].copy()
         c = settings["consistency"].copy()
         names = list(h)
-        with st.expander("Adjust player skill or consistency"):
+        section_heading("1 · Choose your teams", "Start with the saved teams or construct different rosters.")
+        with st.expander("Optional · Adjust player skill or consistency"):
             reverse_levels = {value: label for label, value in CONSISTENCY_LEVELS.items()}
             edited = st.data_editor(pd.DataFrame([{"Player": p, "Handicap": float(h[p]),
                 "Consistency": reverse_levels.get(c[p], "Typical")} for p in names]),
@@ -948,6 +1004,7 @@ with analysis:
             cb = right.selectbox("Captain B", other_names, index=other_names.index(data["captains"][1]) if data["captains"][1] in other_names else 0, key="analysis_cb_"+v+ca)
             captains = [ca, cb]
             teams = None
+        section_heading("2 · Captain approach", "Keep the defaults or change how each captain makes decisions.")
         left, right = st.columns(2)
         a_profile = left.selectbox("Team A strategy", PROFILE_NAMES, index=PROFILE_NAMES.index(settings["profile_a"]), key="analysis_a_"+v)
         b_profile = right.selectbox("Team B strategy", PROFILE_NAMES, index=PROFILE_NAMES.index(settings["profile_b"]), key="analysis_b_"+v)
@@ -992,8 +1049,9 @@ with analysis:
                         w["w_ev_margin"] = point_choices[points][0]
                     else:
                         st.caption(f"Currently using the {profile.lower()} preset. Enable custom preferences to apply the choices above.")
-        first = st.radio("First roster draft pick", ["A", "B"], index=0 if settings["draft_first"] == "A" else 1,
-                         horizontal=True, disabled=mode != "Redraft with selected captains", key="analysis_first_"+v)
+        first = settings["draft_first"]
+        if mode == "Redraft with selected captains":
+            first = st.radio("First roster draft pick", ["A", "B"], index=0 if settings["draft_first"] == "A" else 1, horizontal=True, key="analysis_first_"+v)
         if mode == "Redraft with selected captains" and valid_players:
             teams, _ = snake_team_draft(captains, h, first=first, consistency=c, strategy_a=wa, strategy_b=wb)
         elif mode == "Build teams manually":
@@ -1004,16 +1062,16 @@ with analysis:
             if len(picks) == 5:
                 teams = ([captains[0]] + picks, [captains[1]] + [p for p in pool if p not in picks])
         if teams:
-            left, right = st.columns(2)
-            for col, side, team, captain in zip((left, right), ("A", "B"), teams, captains):
-                col.markdown(f"**Team {side} · Captain {captain}**")
-                col.dataframe(pd.DataFrame([{"Player": p, "Handicap": h[p]} for p in team]), hide_index=True, width="stretch")
+            show_team_cards(teams[0], teams[1], captains, h)
         same_rosters = bool(teams and set(teams[0]) == set(data["team_a"]) and set(teams[1]) == set(data["team_b"]))
-        lock_pairs = st.checkbox("Keep baseline scramble / alternate-shot matchups", disabled=not same_rosters, key="analysis_lock_pairs_"+v) and same_rosters
-        lock_singles = st.checkbox("Keep baseline singles matchups", disabled=not same_rosters, key="analysis_lock_singles_"+v) and same_rosters
-        pairing_first = st.radio("First team-round matchup pick", ["A", "B"], horizontal=True, disabled=lock_pairs, key="analysis_pair_first_"+v)
-        count = st.number_input("Simulations", min_value=10, max_value=5000, value=500, step=100, key="analysis_count")
-        label = st.text_input("Experiment name", value="", placeholder="e.g. Conservative A vs aggressive B", key="analysis_label_"+v)
+        section_heading("3 · Run your experiment", "Default: 500 tournaments with these teams. Change advanced options only if needed.")
+        with st.expander("Optional · Matchup locks, draft priority and simulation count"):
+            lock_pairs = st.checkbox("Keep baseline scramble / alternate-shot matchups", disabled=not same_rosters, key="analysis_lock_pairs_"+v) and same_rosters
+            lock_singles = st.checkbox("Keep baseline singles matchups", disabled=not same_rosters, key="analysis_lock_singles_"+v) and same_rosters
+            pairing_first = st.radio("First team-round matchup pick", ["A", "B"], horizontal=True, disabled=lock_pairs, key="analysis_pair_first_"+v)
+            count = st.number_input("Simulations", min_value=10, max_value=5000, value=500, step=100, key="analysis_count")
+            label = st.text_input("Experiment name", value="", placeholder="e.g. Conservative A vs aggressive B", key="analysis_label_"+v)
+        st.caption(f"{count} simulations · Team matchups: {'locked' if lock_pairs else 'selected by captains'} · Singles: {'locked' if lock_singles else 'redrafted'}")
         st.caption("Each experiment holds its chosen rosters fixed. Unlocked pairings use the selected strategy; unlocked singles are drafted from the simulated Round 2 leader using expected points. Player scores are resampled each time.")
         if not teams or not valid_players:
             st.warning("Complete the player settings and select six golfers per team.")
@@ -1075,7 +1133,9 @@ with war_room:
         source_options = ["Original tournament"]
         experiments = st.session_state.get("analysis_runs", [])
         source_options += [f"Experiment {i+1}: {run['Experiment']}" for i,run in enumerate(experiments)]
-        source = st.selectbox("Which scenario are you preparing for?", source_options, key="war_source_"+v)
+        with st.expander("Change scenario", expanded=False):
+            source = st.selectbox("Use a saved scenario", source_options, key="war_source_"+v)
+        st.caption(f"Working with: {source}")
         if source == source_options[0]:
             h, c = settings["handicaps"], settings["consistency"]
             roster_a, roster_b = list(data["team_a"]), list(data["team_b"])
@@ -1087,9 +1147,10 @@ with war_room:
             initial_captains = detail["Captains"]
         wk = v+"_"+str(source_options.index(source))
         names = list(h)
+        section_heading("Choose your activity", "Pick one task. Everything else stays out of the way.")
         section = st.radio("What are you preparing for?",
             ["Player scouting", "Team draft", "Team-round partnerships", "Singles strategy"],
-            horizontal=True, key="war_section_"+wk)
+            horizontal=False, key="war_section_"+wk, label_visibility="collapsed")
         if section == "Player scouting":
             player = st.selectbox("Select yourself", names, key="war_player_"+wk)
             rows = []
@@ -1118,21 +1179,19 @@ with war_room:
             st.caption("Each partner is evaluated against every possible opposing pair in the remaining field. This measures projected scoring, not personal chemistry.")
         elif section == "Team draft":
             st.markdown("#### Practice the snake draft")
-            left,right=st.columns(2)
-            ca=left.selectbox("Captain A",names,index=names.index(initial_captains[0]),key="war_ca_"+wk)
-            other=[p for p in names if p!=ca]
-            cb=right.selectbox("Captain B",other,index=other.index(initial_captains[1]) if initial_captains[1] in other else 0,key="war_cb_"+wk+ca)
-            pa=left.selectbox("Team A approach",PROFILE_NAMES,index=1,key="war_pa_"+wk)
-            pb=right.selectbox("Team B approach",PROFILE_NAMES,index=1,key="war_pb_"+wk)
-            first=st.radio("Who drafts first?",["A","B"],horizontal=True,key="war_first_"+wk)
+            with st.expander("Draft setup · captains, approaches and first pick", expanded=False):
+                ca=st.selectbox("Captain A",names,index=names.index(initial_captains[0]),key="war_ca_"+wk)
+                other=[p for p in names if p!=ca]
+                cb=st.selectbox("Captain B",other,index=other.index(initial_captains[1]) if initial_captains[1] in other else 0,key="war_cb_"+wk+ca)
+                pa=st.selectbox("Team A approach",PROFILE_NAMES,index=1,key="war_pa_"+wk)
+                pb=st.selectbox("Team B approach",PROFILE_NAMES,index=1,key="war_pb_"+wk)
+                first=st.radio("Who drafts first?",["A","B"],horizontal=True,key="war_first_"+wk)
+            st.caption(f"{ca} vs {cb} · {pa} / {pb} · Team {first} picks first")
             wa,wb=DEFAULT_STRATEGY_PROFILES[pa],DEFAULT_STRATEGY_PROFILES[pb]
             pk="war_picks_"+wk+repr((ca,cb,first))
             picks=st.session_state.setdefault(pk,[])
             teams,turn,options=draft_options([ca,cb],h,c,first,picks,wa,wb)
-            left,right=st.columns(2)
-            for col,side in ((left,"A"),(right,"B")):
-                col.markdown(f"**Team {side}**")
-                col.write(", ".join(teams[side]))
+            show_team_cards(teams["A"],teams["B"],[ca,cb],h)
             undo,reset=st.columns(2)
             if undo.button("Undo last pick",disabled=not picks,key="war_undo_"+wk):
                 picks.pop()
@@ -1141,7 +1200,7 @@ with war_room:
                 picks.clear()
                 st.rerun()
             if turn:
-                st.markdown(f"**Pick {len(picks)+1} of 10 · Team {turn} is on the clock**")
+                section_heading(f"Pick {len(picks)+1} of 10 · Team {turn} is on the clock", "Record a selection or compare the available players first.")
                 chosen=st.selectbox("Record the next pick",[o["player"] for o in options],key=pk+str(len(picks)))
                 if st.button("Confirm pick",type="primary",key="war_pick_"+wk):
                     picks.append(chosen)
@@ -1170,7 +1229,9 @@ with war_room:
                 ranking=st.session_state.get("war_rankings")
                 if ranking and ranking["signature"]==repr((wk,ca,cb,first,picks,pa,pb)):
                     table=pd.DataFrame(ranking["rows"]).sort_values("Projected tournament win %",ascending=False)
-                    st.dataframe(table.round(2),hide_index=True,width="stretch")
+                    st.dataframe(table.drop(columns=["Projected A","Projected B"]).round(2),hide_index=True,width="stretch")
+                    with st.expander("See projected rosters for each possible pick"):
+                        st.dataframe(table[["Pick","Projected A","Projected B"]],hide_index=True,width="stretch")
                     best=table.iloc[0]
                     st.success(f"Highest projected win chance: {best['Pick']} ({best['Projected tournament win %']:.1f}%). This assumes the projected remaining picks and fixtures shown in the table.")
             else:
@@ -1182,11 +1243,7 @@ with war_room:
             draft_teams=st.session_state.get("war_drafted_"+wk)
             if draft_teams and st.checkbox("Use completed practice draft",key="war_use_draft_"+wk+section):
                 roster_a,roster_b=draft_teams
-            left,right=st.columns(2)
-            left.markdown("**Team A**")
-            left.write(", ".join(roster_a))
-            right.markdown("**Team B**")
-            right.write(", ".join(roster_b))
+            show_team_cards(roster_a,roster_b,handicaps=h)
             if section=="Team-round partnerships":
                 st.markdown("#### Compare pairings across both rounds")
                 side=st.radio("Your team",["A","B"],horizontal=True,key="war_pair_side_"+wk)
@@ -1205,7 +1262,7 @@ with war_room:
                     st.info("Select two opponents.")
                 st.caption("These are individual matchup comparisons, not an optimized full three-pair lineup. A strong pairing here might leave other teammates exposed.")
             else:
-                st.markdown("#### Plan the final round")
+                section_heading("Enter the current score", "Use the score after scramble and alternate shot.")
                 score_a=st.number_input("Team A points after Round 2",min_value=0.0,max_value=54.0,value=float(data["r1"][1]+data["r2"][1]),step=.5,key="war_score_"+wk)
                 score_b=54-score_a
                 left,right=st.columns(2)
@@ -1215,6 +1272,7 @@ with war_room:
                 leader="A" if score_a>score_b else "B"
                 initiative=st.radio("Who picks first in singles?",["A","B"],index=0 if leader=="A" else 1,horizontal=True,key="war_singles_first_"+wk)
                 standard=snake_draft_singles_matchups(roster_a,roster_b,h,initiative,c)
+                section_heading("Choose singles matchups", "Start with the simulated draft or build your own lineup.")
                 mode=st.radio("Singles lineups",["Simulated snake draft","Choose matchups manually"],key="war_singles_mode_"+wk)
                 matches=standard
                 if mode=="Choose matchups manually":
