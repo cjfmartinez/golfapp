@@ -747,10 +747,11 @@ def run_full_tournament(handicaps, consistency=None, *, captains=None, teams=Non
 st.markdown("""
 <style>
 .block-container { max-width: 1150px; padding-top: 2rem; padding-bottom: 4rem; }
-.inv-header { text-align:center; background:#123C2C; color:#F7F3E9; border:1px solid #BDA46A; border-radius:12px; padding:1.2rem 1rem; margin:0 auto .75rem; }
-.inv-header h1 { color:#F7F3E9 !important; font-family:Georgia,serif; font-weight:600; letter-spacing:.035em; }
-.inv-header .inv-wordmark { color:#DEC58C; font-family:Georgia,serif; font-size:1.25rem; letter-spacing:.17em; }
-.inv-header .inv-location { color:#F7F3E9; font-size:.8rem; letter-spacing:.08em; }
+.inv-header { display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; box-sizing:border-box; width:100%; background:#123C2C; color:#F7F3E9; border:1px solid #BDA46A; border-radius:10px; padding:.95rem .5rem; margin:0 auto .25rem; }
+.inv-header .inv-title { display:block; width:100%; text-align:center; color:#F7F3E9; font-family:Georgia,serif; font-size:clamp(1.65rem,4.5vw,2.5rem); font-weight:600; line-height:1.1; letter-spacing:.025em; padding-left:.025em; margin:0; }
+.inv-header .inv-wordmark { display:block; width:100%; text-align:center; color:#DEC58C; font-family:Georgia,serif; font-size:clamp(.9rem,3vw,1.25rem); letter-spacing:.15em; padding-left:.15em; line-height:1.2; margin:.25rem 0 .4rem; }
+.inv-header .inv-location { width:100%; text-align:center; color:#F7F3E9; font-size:.72rem; letter-spacing:.08em; padding-left:.08em; margin:0; }
+.inv-header .inv-tagline { width:100%; text-align:center; font-size:.83rem; margin:.4rem 0 0; }
 .inv-section { background:#E6EBDD; border-left:4px solid #A98945; border-radius:5px; padding:.75rem 1rem; margin:.9rem 0 .5rem; }
 .inv-section strong { display:block; font-size:1.1rem; color:#173D2C; }
 .inv-section span { font-size:.9rem; color:#354C3D; }
@@ -759,8 +760,8 @@ st.markdown("""
 [data-testid="stTextInput"] input, [data-testid="stNumberInput"] input { background:#FFFDF7; }
 [data-baseweb="select"] > div { background:#FFFDF7; border-color:#B8AF98; }
 [data-testid="stTextInput"] [data-baseweb="input"], [data-testid="stNumberInput"] [data-baseweb="input"] { border-color:#B8AF98; }
-[data-testid="stTabs"] [role="tablist"] { gap:.3rem; flex-wrap:wrap; border-bottom:1px solid #CBBE9F; }
-[data-testid="stTabs"] [role="tab"] { padding:.65rem .9rem; border-radius:6px 6px 0 0; font-weight:600; }
+[data-testid="stTabs"] [role="tablist"] { display:flex; gap:.2rem; flex-wrap:nowrap; border-bottom:1px solid #CBBE9F; }
+[data-testid="stTabs"] [role="tab"] { flex:1 1 0; min-width:0; justify-content:center; padding:.6rem .4rem; border-radius:6px 6px 0 0; font-weight:600; white-space:nowrap; }
 [data-testid="stTabs"] [role="tab"][aria-selected="true"] { background:#123C2C; color:#FFFDF7; }
 [data-testid="stTabs"] [role="tab"][aria-selected="true"] p { color:#FFFDF7; }
 [data-testid="stMetric"] { background:#FFFDF7; border:1px solid #CBBE9F; border-radius:8px; padding:.8rem; }
@@ -773,13 +774,22 @@ st.markdown("""
 .inv-team li { padding:.25rem 0; border-bottom:1px solid #E9E2D2; overflow-wrap:anywhere; }
 .inv-team li:last-child { border:0; }
 @media(max-width:600px) {
- .block-container { padding:1rem .75rem 3rem; }
- [data-testid="stTabs"] [role="tab"] { padding:.45rem .55rem; }
+ .block-container { padding:.6rem .75rem 3rem; }
+ .inv-header { padding:.65rem .35rem; }
+ .inv-header .inv-tagline { display:none; }
+ [data-testid="stTabs"] [role="tab"] { padding:.5rem .15rem; }
+ [data-testid="stTabs"] [role="tab"] p { font-size:clamp(.68rem,3vw,.85rem); }
  .inv-team h4 { font-size:.85rem; }
  .inv-team li { font-size:.85rem; }
 }
-.inv-header h1 { text-align:center; margin:0; padding-bottom:.25rem; }
-.inv-header p { margin:.35rem 0; }
+.inv-summary { text-align:center; background:#FFFDF7; border:1px solid #CBBE9F; border-radius:8px; padding:.55rem .55rem .45rem; }
+.inv-summary .inv-meta { font-size:.76rem; margin:0 0 .4rem; }
+.inv-summary .inv-key { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.3rem; }
+.inv-summary .inv-key div { background:#E6EBDD; border-radius:5px; padding:.3rem .1rem; }
+.inv-summary .inv-key div:last-child { background:#E4D3A8; }
+.inv-summary .inv-key strong { display:block; font-size:1.15rem; line-height:1.2; }
+.inv-summary .inv-key span { display:block; font-size:.73rem; }
+.inv-summary .inv-hole { font-size:.75rem; margin:.35rem 0 0; }
 .inv-rules { max-width:1100px; margin:0 auto; text-align:center; }
 .inv-rules table { width:100%; table-layout:fixed; border-collapse:collapse; font-size:clamp(.78rem, 1.5vw, 1rem); }
 .inv-rules th, .inv-rules td { text-align:center; vertical-align:middle; padding:.65rem .35rem; border-bottom:1px solid rgba(128,128,128,.25); overflow-wrap:break-word; }
@@ -793,7 +803,7 @@ st.markdown("""
 .inv-points span { display:block; font-size:.85rem; }
 .inv-draft { font-size:.9rem; margin:.5rem 0; }
 @media(max-width:600px) {
- .inv-header h1 { font-size:1.8rem; }
+ .inv-summary .inv-key span { font-size:.68rem; }
  .inv-rules th,.inv-rules td { padding:.5rem .2rem; }
  .inv-points { gap:.25rem; }
  .inv-points span { font-size:.75rem; }
@@ -801,10 +811,10 @@ st.markdown("""
 }
 </style>
 <div class="inv-header">
-<h1>INSERTION</h1>
+<div class="inv-title" role="heading" aria-level="1">INSERTION</div>
 <div class="inv-wordmark">INVITATIONAL</div>
-<p class="inv-location">MESQUITE, NEVADA · 2027</p>
-<p>Explore the field. Build your team. Find your edge.</p>
+<div class="inv-location">MESQUITE, NEVADA · 2027</div>
+<div class="inv-tagline">Explore the field. Build your team. Find your edge.</div>
 </div>
 """, unsafe_allow_html=True)
 
@@ -831,13 +841,23 @@ def show_team_cards(team_a, team_b, captains=None, handicaps=None):
         cards.append(f'<div class="inv-team {"gold" if idx else ""}"><h4>{escape(title)}</h4><ul>{"".join(members)}</ul></div>')
     st.markdown('<div class="inv-teams">'+"".join(cards)+"</div>",unsafe_allow_html=True)
 
-with st.container(border=True):
+st.markdown("""
+<div class="inv-summary">
+<div class="inv-meta">12 golfers · 2 teams of 6 · 27 holes each</div>
+<div class="inv-key">
+<div><strong>54</strong><span>Team-round points</span></div>
+<div><strong>108</strong><span>Total points</span></div>
+<div><strong>54.5</strong><span>Points to win</span></div>
+</div>
+<div class="inv-hole">Hole won = 1 pt · Hole tied = ½ pt each</div>
+</div>
+""", unsafe_allow_html=True)
+
+with st.expander("Tournament rules & scoring", expanded=False):
     st.markdown("""
 <div class="inv-rules">
-<h4 style="text-align:center;margin:0">Tournament format &amp; scoring</h4>
-<p>12 golfers · 2 teams of 6 · 27 holes per golfer</p>
 <table aria-label="Tournament rounds and available points">
-<thead><tr><th style="width:12%">Round</th><th style="width:36%">Format</th><th style="width:16%">Holes</th><th style="width:18%">Matches</th><th style="width:18%">Points</th></tr></thead>
+<thead><tr><th style="width:12%">Rd</th><th style="width:36%">Format</th><th style="width:16%">Holes</th><th style="width:18%">Matches</th><th style="width:18%">Points</th></tr></thead>
 <tbody>
 <tr><td>1</td><td>Scramble</td><td>9</td><td>3 × 2v2</td><td><strong>27</strong></td></tr>
 <tr><td>2</td><td>Alternate shot</td><td>9</td><td>3 × 2v2</td><td><strong>27</strong></td></tr>
@@ -845,28 +865,21 @@ with st.container(border=True):
 <tr><td colspan="2"><strong>Total</strong></td><td><strong>27</strong></td><td>12</td><td><strong>108</strong></td></tr>
 </tbody>
 </table>
-<div class="inv-points">
-<div><strong>1 pt</strong><span>Hole won</span></div>
-<div><strong>½ pt</strong><span>Each on a tied hole</span></div>
-<div><strong>54.5 pts</strong><span>Outright win</span></div>
-</div>
 <p class="inv-draft"><strong>Rounds 1 &amp; 2:</strong> Same partners and opponents.</p>
 <p class="inv-draft"><strong>Round 3:</strong> Leading captain chooses who picks first in the singles snake draft.</p>
 </div>
 """, unsafe_allow_html=True)
-    with st.expander("Additional rules & simulator assumptions"):
-        st.markdown(
-            "- Every match plays all nine holes; there is no bonus for winning an overall match.\n"
-            "- Lower gross strokes win the hole. A 54–54 tournament finish is a tie.\n"
-            "- The simulator currently assumes the leading captain chooses to pick first; "
-            "a tied leaderboard after Round 2 uses a simulated coin flip.\n"
-            "- Player performance estimates are provisional, not calibrated against actual scorecards.\n"
-            "- Squabbit remains the official tournament scoring app."
-        )
+    st.markdown(
+        "- Every match plays all nine holes; no bonus for winning an overall match.\n"
+        "- Lower gross strokes win the hole. A 54–54 tournament finish is a tie.\n"
+        "- The simulator assumes the leading captain chooses to pick first; "
+        "a tied leaderboard after Round 2 uses a simulated coin flip.\n"
+        "- Player performance estimates are provisional, not calibrated against actual scorecards.\n"
+        "- Squabbit remains the official tournament scoring app."
+    )
 
 simulator, analysis, war_room, balance = st.tabs([
-    "1 · Tournament Simulator", "2 · Team Analysis",
-    "3 · Captain's War Room", "4 · Tournament Balance"])
+    "Simulator", "Teams", "War Room", "Balance"])
 
 with simulator:
     st.subheader("Build your tournament")
