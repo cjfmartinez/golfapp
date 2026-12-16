@@ -15,7 +15,7 @@ from tournament_rules import validate_team_matchups, validate_locked_matchups
 
 def load_engine():
     path = Path(__file__).resolve().parents[1] / "golfapp.py"
-    source = ast.parse(path.read_text(encoding="utf-8"))
+    source = ast.parse(path.read_text(encoding="utf-8").split("# STREAMLIT UI", 1)[0])
     # Skip Streamlit initialization and rendering while keeping imports,
     # constants and function/class definitions from the real app.
     nodes = []
@@ -117,3 +117,20 @@ class SimulatorIntegrationTests(unittest.TestCase):
             self.engine["run_full_tournament"](
                 self.roster, captains=[names[-1], names[0]],
                 teams=(names[:6], names[6:]))
+
+    def test_draft_uses_independent_strategy_weights(self):
+        names = list(self.roster)
+        draft = self.engine["snake_team_draft"]
+        profiles = self.engine["DEFAULT_STRATEGY_PROFILES"]
+        for first in ("A", "B"):
+            teams, pool = draft(names[:2], self.roster, first=first,
+                consistency={p: 0.5 if i % 2 else 2.0 for i, p in enumerate(names)},
+                strategy_a=profiles["Conservative"], strategy_b=profiles["Aggressive"])
+            self.assertEqual([len(t) for t in teams], [6, 6])
+            self.assertEqual(set(teams[0]+teams[1]), set(names))
+            self.assertEqual(pool, [])
+
+    def test_pairing_priority_b_preserves_scoring(self):
+        data = self.engine["run_full_tournament"](self.roster, pairing_first="B")
+        self.assertEqual(sum(data["final"]), 108)
+        self.assertTrue(validate_locked_matchups(data["r1"][0], data["r2"][0]))
