@@ -1,5 +1,6 @@
 from statistics import variance
 from performance_model import sample_strokes, matchup_statistics
+from war_room import outcome_odds, best_singles_lineups, draft_options
 from tournament_rules import (hole_winner_from_strokes, score_round, score_tournament,
     result_for_scores, validate_team_matchups, validate_locked_matchups, winning_threshold)
 import streamlit as st
@@ -1064,26 +1065,183 @@ with analysis:
             st.caption("Monte Carlo percentages are estimates. Small differences between runs may be sampling noise; at 500 runs a near-50% win rate has roughly ±4.4 percentage points of sampling uncertainty.")
 
 with war_room:
-    st.subheader("Know your opponents")
-    st.write("Explore your singles matchups against the saved field. Compare projected win probability and expected hole points; a difficult matchup can still contribute to your team's total.")
+    st.subheader("Captain's War Room")
+    st.write("Prepare for the draft, find partnerships and explore how your decisions could change the tournament. Nothing here changes the original scenario or the official score.")
     if not baseline:
         st.info("Generate a tournament to establish the player field.")
     else:
-        settings = baseline["settings"]
-        h, c = settings["handicaps"], settings["consistency"]
-        player = st.selectbox("Select yourself", list(h), key="war_player")
-        rows = []
-        for opponent in h:
-            if opponent == player:
-                continue
-            stats = matchup_statistics((player,), (opponent,), h, "singles", c)
-            rows.append({"Opponent": opponent, "Handicap": h[opponent],
-                         "Win probability %": 100*stats["win_prob"],
-                         "Expected points / 9": (9+stats["exp_margin"])/2})
-        st.dataframe(pd.DataFrame(rows).sort_values("Expected points / 9").round(2),
-                     hide_index=True, width="stretch")
-        st.caption("Win probability excludes ties. These are model projections, not measured player results.")
-        st.markdown("**Coming next:** draft recommendations, partnership comparisons, manual team editing and singles strategy using the actual score after Round 2.")
+        settings, data = baseline["settings"], baseline["data"]
+        v = str(st.session_state.get("scenario_version", 0))
+        source_options = ["Original tournament"]
+        experiments = st.session_state.get("analysis_runs", [])
+        source_options += [f"Experiment {i+1}: {run['Experiment']}" for i,run in enumerate(experiments)]
+        source = st.selectbox("Which scenario are you preparing for?", source_options, key="war_source_"+v)
+        if source == source_options[0]:
+            h, c = settings["handicaps"], settings["consistency"]
+            roster_a, roster_b = list(data["team_a"]), list(data["team_b"])
+            initial_captains = list(data["captains"])
+        else:
+            detail = experiments[source_options.index(source)-1]["details"]
+            h, c = detail["Handicaps"], detail["Consistency multipliers"]
+            roster_a, roster_b = [list(t) for t in detail["Teams"]]
+            initial_captains = detail["Captains"]
+        wk = v+"_"+str(source_options.index(source))
+        names = list(h)
+        section = st.radio("What are you preparing for?",
+            ["Player scouting", "Team draft", "Team-round partnerships", "Singles strategy"],
+            horizontal=True, key="war_section_"+wk)
+        if section == "Player scouting":
+            player = st.selectbox("Select yourself", names, key="war_player_"+wk)
+            rows = []
+            for opponent in names:
+                if opponent == player:
+                    continue
+                stats = matchup_statistics((player,), (opponent,), h, "singles", c)
+                rows.append({"Opponent": opponent, "Handicap": h[opponent],
+                    "Win chance %": 100*stats["win_prob"], "Expected points / 9": (9+stats["exp_margin"])/2})
+            st.dataframe(pd.DataFrame(rows).sort_values("Expected points / 9").round(2), hide_index=True, width="stretch")
+            st.caption("Hardest opponents first. Winning a matchup earns no bonus; every hole matters. Match win chance excludes tied matches.")
+            st.markdown("#### Compare potential partners")
+            rows = []
+            for partner in names:
+                if partner == player:
+                    continue
+                opponents = [p for p in names if p not in (player,partner)]
+                averages = {}
+                for fmt in ("scramble","alt"):
+                    margins = [matchup_statistics((player,partner), opp, h, fmt,c)["exp_margin"]
+                        for opp in itertools.combinations(opponents,2)]
+                    averages[fmt] = (9+sum(margins)/len(margins))/2
+                rows.append({"Partner":partner,"Scramble / 9":averages["scramble"],
+                    "Alternate / 9":averages["alt"],"Combined / 18":sum(averages.values())})
+            st.dataframe(pd.DataFrame(rows).sort_values("Combined / 18",ascending=False).round(2),hide_index=True,width="stretch")
+            st.caption("Each partner is evaluated against every possible opposing pair in the remaining field. This measures projected scoring, not personal chemistry.")
+        elif section == "Team draft":
+            st.markdown("#### Practice the snake draft")
+            left,right=st.columns(2)
+            ca=left.selectbox("Captain A",names,index=names.index(initial_captains[0]),key="war_ca_"+wk)
+            other=[p for p in names if p!=ca]
+            cb=right.selectbox("Captain B",other,index=other.index(initial_captains[1]) if initial_captains[1] in other else 0,key="war_cb_"+wk+ca)
+            pa=left.selectbox("Team A approach",PROFILE_NAMES,index=1,key="war_pa_"+wk)
+            pb=right.selectbox("Team B approach",PROFILE_NAMES,index=1,key="war_pb_"+wk)
+            first=st.radio("Who drafts first?",["A","B"],horizontal=True,key="war_first_"+wk)
+            wa,wb=DEFAULT_STRATEGY_PROFILES[pa],DEFAULT_STRATEGY_PROFILES[pb]
+            pk="war_picks_"+wk+repr((ca,cb,first))
+            picks=st.session_state.setdefault(pk,[])
+            teams,turn,options=draft_options([ca,cb],h,c,first,picks,wa,wb)
+            left,right=st.columns(2)
+            for col,side in ((left,"A"),(right,"B")):
+                col.markdown(f"**Team {side}**")
+                col.write(", ".join(teams[side]))
+            undo,reset=st.columns(2)
+            if undo.button("Undo last pick",disabled=not picks,key="war_undo_"+wk):
+                picks.pop()
+                st.rerun()
+            if reset.button("Reset draft",disabled=not picks,key="war_reset_"+wk):
+                picks.clear()
+                st.rerun()
+            if turn:
+                st.markdown(f"**Pick {len(picks)+1} of 10 · Team {turn} is on the clock**")
+                chosen=st.selectbox("Record the next pick",[o["player"] for o in options],key=pk+str(len(picks)))
+                if st.button("Confirm pick",type="primary",key="war_pick_"+wk):
+                    picks.append(chosen)
+                    st.rerun()
+                st.caption("Compare each available pick by projecting the remaining draft using both captains' selected approaches. Estimates assume fixed projected partnerships and singles matchups; the other captain can choose differently.")
+                if st.button("Evaluate available picks",key="war_eval_"+wk):
+                    rankings=[]
+                    state=random.getstate()
+                    try:
+                        for option in options:
+                            ta,tb=option["teams"]["A"],option["teams"]["B"]
+                            pairs,_,_,_=solve_round_pairings(ta,tb,h,consistency=c,strategy=wa,strategy_b=wb)
+                            # Use projected team-round points to choose a provisional singles initiative.
+                            fixtures=[(a,b,fmt) for a,b in pairs for fmt in ("scramble","alt")]
+                            team_odds=outcome_odds(fixtures,h,c)
+                            initiative="A" if team_odds["a_points"]>=team_odds["b_points"] else "B"
+                            singles=snake_draft_singles_matchups(ta,tb,h,initiative,c)
+                            odds=outcome_odds(fixtures+[((a,),(b,),"singles") for a,b in singles],h,c)
+                            side=turn.lower()
+                            rankings.append({"Pick":option["player"],"Projected tournament win %":100*odds[side+"_win"],
+                                "Expected team points":odds[side+"_points"],"Individual singles / 9":option["field_points"],
+                                "Projected A":", ".join(ta),"Projected B":", ".join(tb)})
+                    finally:
+                        random.setstate(state)
+                    st.session_state["war_rankings"]={"signature":repr((wk,ca,cb,first,picks,pa,pb)),"rows":rankings}
+                ranking=st.session_state.get("war_rankings")
+                if ranking and ranking["signature"]==repr((wk,ca,cb,first,picks,pa,pb)):
+                    table=pd.DataFrame(ranking["rows"]).sort_values("Projected tournament win %",ascending=False)
+                    st.dataframe(table.round(2),hide_index=True,width="stretch")
+                    best=table.iloc[0]
+                    st.success(f"Highest projected win chance: {best['Pick']} ({best['Projected tournament win %']:.1f}%). This assumes the projected remaining picks and fixtures shown in the table.")
+            else:
+                st.success("Draft complete. Your actual selections can now be used as a roster scenario.")
+                if st.button("Use these teams in War Room",key="war_use_"+wk):
+                    st.session_state["war_drafted_"+wk]=[teams["A"],teams["B"]]
+                    st.success("Saved for partnership and singles tools below.")
+        else:
+            draft_teams=st.session_state.get("war_drafted_"+wk)
+            if draft_teams and st.checkbox("Use completed practice draft",key="war_use_draft_"+wk+section):
+                roster_a,roster_b=draft_teams
+            left,right=st.columns(2)
+            left.markdown("**Team A**")
+            left.write(", ".join(roster_a))
+            right.markdown("**Team B**")
+            right.write(", ".join(roster_b))
+            if section=="Team-round partnerships":
+                st.markdown("#### Compare pairings across both rounds")
+                side=st.radio("Your team",["A","B"],horizontal=True,key="war_pair_side_"+wk)
+                own,opp=(roster_a,roster_b) if side=="A" else (roster_b,roster_a)
+                rivals=st.multiselect("Opposing pair",opp,default=opp[:2],max_selections=2,key="war_rivals_"+wk+side+repr(opp))
+                if len(rivals)==2:
+                    rows=[]
+                    for pair in itertools.combinations(own,2):
+                        scr=matchup_statistics(pair,tuple(rivals),h,"scramble",c)
+                        alt=matchup_statistics(pair,tuple(rivals),h,"alt",c)
+                        rows.append({"Your pair":" & ".join(pair),"Scramble / 9":(9+scr["exp_margin"])/2,
+                            "Alternate / 9":(9+alt["exp_margin"])/2,
+                            "Combined / 18":9+(scr["exp_margin"]+alt["exp_margin"])/2})
+                    st.dataframe(pd.DataFrame(rows).sort_values("Combined / 18",ascending=False).round(2),hide_index=True,width="stretch")
+                else:
+                    st.info("Select two opponents.")
+                st.caption("These are individual matchup comparisons, not an optimized full three-pair lineup. A strong pairing here might leave other teammates exposed.")
+            else:
+                st.markdown("#### Plan the final round")
+                score_a=st.number_input("Team A points after Round 2",min_value=0.0,max_value=54.0,value=float(data["r1"][1]+data["r2"][1]),step=.5,key="war_score_"+wk)
+                score_b=54-score_a
+                left,right=st.columns(2)
+                left.metric("Team A needs to win",f"{54.5-score_a:g} / 54")
+                right.metric("Team B needs to win",f"{54.5-score_b:g} / 54")
+                st.caption(f"Current score: {score_a:g}–{score_b:g}. Enter the real score from Squabbit or experiment with hypothetical leads.")
+                leader="A" if score_a>score_b else "B"
+                initiative=st.radio("Who picks first in singles?",["A","B"],index=0 if leader=="A" else 1,horizontal=True,key="war_singles_first_"+wk)
+                standard=snake_draft_singles_matchups(roster_a,roster_b,h,initiative,c)
+                mode=st.radio("Singles lineups",["Simulated snake draft","Choose matchups manually"],key="war_singles_mode_"+wk)
+                matches=standard
+                if mode=="Choose matchups manually":
+                    available=list(roster_b)
+                    matches=[]
+                    for idx,a in enumerate(roster_a):
+                        rival=st.selectbox(f"{a} plays",available,key="war_singles_"+wk+repr(roster_a)+repr(roster_b)+str(idx)+repr(available))
+                        matches.append((a,rival))
+                        available.remove(rival)
+                odds=outcome_odds([((a,),(b,),"singles") for a,b in matches],h,c,score_a,score_b)
+                left,mid,right=st.columns(3)
+                left.metric("Team A wins",f"{100*odds['a_win']:.1f}%")
+                mid.metric("Tie",f"{100*odds['tie']:.1f}%")
+                right.metric("Team B wins",f"{100*odds['b_win']:.1f}%")
+                st.dataframe(pd.DataFrame([{"Team A":a,"Team B":b,"A expected / 9":(9+matchup_statistics((a,),(b,),h,"singles",c)["exp_margin"])/2} for a,b in matches]).round(2),hide_index=True,width="stretch")
+                if st.button("Compare all 720 possible singles lineups",key="war_compare_"+wk):
+                    rows=best_singles_lineups(roster_a,roster_b,h,c,score_a,score_b)
+                    st.session_state["war_lineups"]={"signature":repr((wk,roster_a,roster_b,score_a)),"rows":rows}
+                lineups=st.session_state.get("war_lineups")
+                if lineups and lineups["signature"]==repr((wk,roster_a,roster_b,score_a)):
+                    rows=lineups["rows"]
+                    for side in ("a","b"):
+                        best=max(rows,key=lambda row:row[side+"_win"])
+                        st.markdown(f"**Best theoretical lineup for Team {side.upper()} · {100*best[side+'_win']:.1f}% tournament win chance**")
+                        st.dataframe(pd.DataFrame(best["pairs"],columns=["Team A","Team B"]),hide_index=True,width="stretch")
+                    st.caption("These are theoretical best-case fixed lineups, not guaranteed outcomes of a contested snake draft.")
+        st.caption("All estimates assume the provisional independent-hole performance model. No live data or scorecard calibration is used.")
 
 with balance:
     st.subheader("Does the format stay competitive?")
