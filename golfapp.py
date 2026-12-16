@@ -924,8 +924,15 @@ with simulator:
             st.markdown(f"**{guidance[level]}**")
             weights = hole_distribution(("preview",), {"preview": handicap}, "singles",
                                         {"preview": CONSISTENCY_LEVELS[level]})
-            labels = ["Eagle+", "Birdie", "Par", "Bogey", "Double", "Triple", "+4", "+5", "+6 or worse"]
-            chart = pd.DataFrame({"Hole score": labels, "Chance": [100*p for p in weights]})
+            # Use the actual returned distribution length, including during cloud hot reloads.
+            # Scores are ordered consecutively from the model's minimum relative score.
+            score_names = {-2: "Eagle or better", -1: "Birdie", 0: "Par",
+                           1: "Bogey", 2: "Double", 3: "Triple"}
+            score_values = range(RELATIVE_SCORES[0], RELATIVE_SCORES[0]+len(weights))
+            labels = [score_names.get(score, f"+{score}") for score in score_values]
+            labels[-1] += " or worse"
+            chart = pd.DataFrame([{"Hole score": label, "Chance": 100*prob}
+                                  for label, prob in zip(labels, weights)])
             fig = px.bar(chart, x="Hole score", y="Chance", color_discrete_sequence=["#176345"],
                          labels={"Chance":"Chance (%)"})
             fig.update_layout(height=205, margin=dict(l=8,r=8,t=8,b=8), showlegend=False,
