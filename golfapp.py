@@ -1192,48 +1192,52 @@ with war_room:
             picks=st.session_state.setdefault(pk,[])
             teams,turn,options=draft_options([ca,cb],h,c,first,picks,wa,wb)
             show_team_cards(teams["A"],teams["B"],[ca,cb],h)
-            undo,reset=st.columns(2)
-            if undo.button("Undo last pick",disabled=not picks,key="war_undo_"+wk):
-                picks.pop()
-                st.rerun()
-            if reset.button("Reset draft",disabled=not picks,key="war_reset_"+wk):
-                picks.clear()
-                st.rerun()
+            if picks:
+                with st.expander("Change previous picks"):
+                    undo,reset=st.columns(2)
+                    if undo.button("Undo last pick",key="war_undo_"+wk):
+                        picks.pop()
+                        st.rerun()
+                    if reset.button("Reset draft",key="war_reset_"+wk):
+                        picks.clear()
+                        st.rerun()
             if turn:
-                section_heading(f"Pick {len(picks)+1} of 10 · Team {turn} is on the clock", "Record a selection or compare the available players first.")
-                chosen=st.selectbox("Record the next pick",[o["player"] for o in options],key=pk+str(len(picks)))
-                if st.button("Confirm pick",type="primary",key="war_pick_"+wk):
+                section_heading(f"Pick {len(picks)+1} of 10 · Team {turn} is on the clock", "Choose a golfer. The recommendations update after each selection.")
+                signature=repr((wk,ca,cb,first,picks,pa,pb,h,c))
+                ranking=st.session_state.get("war_rankings")
+                if not ranking or ranking["signature"]!=signature:
+                    with st.spinner("Comparing the available picks..."):
+                        rankings=[]
+                        state=random.getstate()
+                        try:
+                            for option in options:
+                                ta,tb=option["teams"]["A"],option["teams"]["B"]
+                                pairs,_,_,_=solve_round_pairings(ta,tb,h,consistency=c,strategy=wa,strategy_b=wb)
+                                fixtures=[(a,b,fmt) for a,b in pairs for fmt in ("scramble","alt")]
+                                team_odds=outcome_odds(fixtures,h,c)
+                                initiative="A" if team_odds["a_points"]>=team_odds["b_points"] else "B"
+                                singles=snake_draft_singles_matchups(ta,tb,h,initiative,c)
+                                odds=outcome_odds(fixtures+[((a,),(b,),"singles") for a,b in singles],h,c)
+                                side=turn.lower()
+                                rankings.append({"Pick":option["player"],"Projected tournament win %":100*odds[side+"_win"],
+                                    "Expected team points":odds[side+"_points"],"Individual singles / 9":option["field_points"],
+                                    "Projected A":", ".join(ta),"Projected B":", ".join(tb)})
+                        finally:
+                            random.setstate(state)
+                        ranking={"signature":signature,"rows":rankings}
+                        st.session_state["war_rankings"]=ranking
+                table=pd.DataFrame(ranking["rows"]).sort_values("Projected tournament win %",ascending=False)
+                best=table.iloc[0]
+                st.success(f"Suggested pick: {best['Pick']} · {best['Projected tournament win %']:.1f}% projected team win chance")
+                chosen=st.selectbox("Who are you drafting?",table["Pick"].tolist(),key=pk+repr(picks)+pa+pb)
+                if st.button(f"Draft {chosen}",type="primary",key="war_pick_"+wk,width="stretch"):
                     picks.append(chosen)
                     st.rerun()
-                st.caption("Compare each available pick by projecting the remaining draft using both captains' selected approaches. Estimates assume fixed projected partnerships and singles matchups; the other captain can choose differently.")
-                if st.button("Evaluate available picks",key="war_eval_"+wk):
-                    rankings=[]
-                    state=random.getstate()
-                    try:
-                        for option in options:
-                            ta,tb=option["teams"]["A"],option["teams"]["B"]
-                            pairs,_,_,_=solve_round_pairings(ta,tb,h,consistency=c,strategy=wa,strategy_b=wb)
-                            # Use projected team-round points to choose a provisional singles initiative.
-                            fixtures=[(a,b,fmt) for a,b in pairs for fmt in ("scramble","alt")]
-                            team_odds=outcome_odds(fixtures,h,c)
-                            initiative="A" if team_odds["a_points"]>=team_odds["b_points"] else "B"
-                            singles=snake_draft_singles_matchups(ta,tb,h,initiative,c)
-                            odds=outcome_odds(fixtures+[((a,),(b,),"singles") for a,b in singles],h,c)
-                            side=turn.lower()
-                            rankings.append({"Pick":option["player"],"Projected tournament win %":100*odds[side+"_win"],
-                                "Expected team points":odds[side+"_points"],"Individual singles / 9":option["field_points"],
-                                "Projected A":", ".join(ta),"Projected B":", ".join(tb)})
-                    finally:
-                        random.setstate(state)
-                    st.session_state["war_rankings"]={"signature":repr((wk,ca,cb,first,picks,pa,pb)),"rows":rankings}
-                ranking=st.session_state.get("war_rankings")
-                if ranking and ranking["signature"]==repr((wk,ca,cb,first,picks,pa,pb)):
-                    table=pd.DataFrame(ranking["rows"]).sort_values("Projected tournament win %",ascending=False)
-                    st.dataframe(table.drop(columns=["Projected A","Projected B"]).round(2),hide_index=True,width="stretch")
-                    with st.expander("See projected rosters for each possible pick"):
-                        st.dataframe(table[["Pick","Projected A","Projected B"]],hide_index=True,width="stretch")
-                    best=table.iloc[0]
-                    st.success(f"Highest projected win chance: {best['Pick']} ({best['Projected tournament win %']:.1f}%). This assumes the projected remaining picks and fixtures shown in the table.")
+                st.dataframe(table[["Pick","Projected tournament win %","Expected team points"]].round(1),hide_index=True,width="stretch",
+                    column_config={"Projected tournament win %":st.column_config.ProgressColumn("Team win chance",min_value=0,max_value=100,format="%.1f%%")})
+                with st.expander("How these picks were evaluated"):
+                    st.caption("Each estimate projects the remaining draft using both captains' selected approaches and fixed projected fixtures. The opposing captain can choose differently.")
+                    st.dataframe(table[["Pick","Individual singles / 9","Projected A","Projected B"]].round(2),hide_index=True,width="stretch")
             else:
                 st.success("Draft complete. Your actual selections can now be used as a roster scenario.")
                 if st.button("Use these teams in War Room",key="war_use_"+wk):
