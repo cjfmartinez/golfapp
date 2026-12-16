@@ -64,7 +64,7 @@ def get_strategy():
 DEFAULT_PLAYERS = {
     "Trent": 10, "Jordan": 10, "Aaron": 15, "Tony": 18,
     "Frank": 20, "Cameron": 25, "Carlos": 30, "Jeff": 30,
-    "Player 9": 15, "Player 10": 20, "Player 11": 25, "Player 12": 30
+    "Willis": 25, "Bo": 30, "Bromley": 8, "Tony's Friend": 20
 }
 VOTER_MODES = ["Rational", "Reverse", "Chaotic", "Random"]
 HOLES_PER_MATCH = 9
