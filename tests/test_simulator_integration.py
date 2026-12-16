@@ -1,0 +1,78 @@
+"""Integration checks against the actual Streamlit simulator functions.
+
+Load the engine definitions via AST without executing Streamlit UI code.
+This is a transitional harness until the engine is extracted into a module.
+Run from repository root: python -m unittest discover -s tests -v
+"""
+import ast
+import random
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+from tournament_rules import validate_team_matchups, validate_locked_matchups
+
+
+def load_engine():
+    path = Path(__file__).resolve().parents[1] / "golfapp.py"
+    source = ast.parse(path.read_text(encoding="utf-8"))
+    # Skip Streamlit initialization and rendering while keeping imports,
+    # constants and function/class definitions from the real app.
+    nodes = []
+    for node in source.body:
+        if isinstance(node, ast.Expr) and isinstance(node.value, ast.Call):
+            if isinstance(node.value.func, ast.Attribute) and isinstance(node.value.func.value, ast.Name) and node.value.func.value.id == "st" and node.value.func.attr == "title":
+                break
+        if isinstance(node, (ast.Import, ast.ImportFrom, ast.FunctionDef, ast.ClassDef, ast.Assign)):
+            nodes.append(node)
+    namespace = {"__name__": "golfapp_engine_test"}
+    exec(compile(ast.Module(body=nodes, type_ignores=[]), str(path), "exec"), namespace)
+    namespace["st"] = SimpleNamespace(session_state=SimpleNamespace(
+        strategy_profile="Balanced", strategy_overrides={}))
+    return namespace
+
+
+class SimulatorIntegrationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.engine = load_engine()
+        cls.roster = {f"Golfer {i+1}": 5 + 2*i for i in range(12)}
+
+    def test_full_tournament_invariants(self):
+        for seed in (17, 42):
+            with self.subTest(seed=seed):
+                random.seed(seed)
+                data = self.engine["run_full_tournament"](self.roster)
+                a, b = data["team_a"], data["team_b"]
+                self.assertEqual(len(a), 6)
+                self.assertEqual(len(b), 6)
+                self.assertEqual(set(a+b), set(self.roster))
+                self.assertEqual(len(set(a+b)), 12)
+                self.assertTrue(validate_team_matchups(a, b, data["r1"][0], 2))
+                self.assertTrue(validate_locked_matchups(data["r1"][0], data["r2"][0]))
+                self.assertTrue(validate_team_matchups(a, b, [((x,), (y,)) for x,y in data["r3"][3]], 1))
+                self.assertEqual(sum(data["r1"][1:3]), 27)
+                self.assertEqual(sum(data["r2"][1:3]), 27)
+                self.assertEqual(sum(data["r3"][1:3]), 54)
+                self.assertEqual(sum(data["final"]), 108)
+                self.assertEqual(data["final"], data["tournament_points"])
+                score_a, score_b = data["final"]
+                expected = "Team A" if score_a > score_b else "Team B" if score_b > score_a else "Tie"
+                self.assertEqual(data["winner"], expected)
+                lead_a = data["r1"][1] + data["r2"][1]
+                lead_b = data["r1"][2] + data["r2"][2]
+                self.assertEqual(data["round2_leader"], "A" if lead_a > lead_b else "B" if lead_b > lead_a else "TIE")
+                if lead_a != lead_b:
+                    self.assertEqual(data["round3_first_picker"], data["round2_leader"])
+
+    def test_equal_singles_scores_split_all_nine_points(self):
+        a, b, holes, _ = self.engine["play_match"](("A",), ("B",), {"A":10,"B":10}, "singles")
+        self.assertEqual((a,b), (4.5,4.5))
+        self.assertEqual(len(holes), 9)
+
+    def test_draft_allocates_ten_non_captains(self):
+        names = list(self.roster)
+        teams, unused = self.engine["snake_team_draft"](names[:2], self.roster)
+        self.assertEqual([len(t) for t in teams], [6,6])
+        self.assertEqual(unused, [])
+        self.assertEqual(len(set(teams[0]+teams[1])), 12)
