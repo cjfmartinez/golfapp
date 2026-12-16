@@ -294,7 +294,7 @@ def vote_for_captains(modes, h):
     ranked = sorted(votes.items(), key=lambda x: (-x[1], h[x[0]], x[0]))
     return [ranked[0][0], ranked[1][0]], votes
 
-def snake_team_draft(captains, handicaps):
+def snake_team_draft(captains, handicaps, first="A"):
     if len(handicaps) != 12 or len(captains) != 2 or len(set(captains)) != 2 or not set(captains) <= set(handicaps):
         raise ValueError("Expected 12 golfers and two distinct captains")
     pool = [p for p in handicaps if p not in captains]
@@ -308,7 +308,10 @@ def snake_team_draft(captains, handicaps):
     expected_score_diff = handicaps[captains[1]] - handicaps[captains[0]]
 
     # Snake order: A, B, B, A, A, B
-    order = [("A", "B", "B", "A")[i % 4] for i in range(len(pool))]
+    if first not in ("A", "B"):
+        raise ValueError("Invalid draft priority")
+    other = "B" if first == "A" else "A"
+    order = [(first, other, other, first)[i % 4] for i in range(len(pool))]
 
     for turn in order:
         if turn == "A":
@@ -578,7 +581,7 @@ def play_locked_matchups(matchups, handicaps, match_type, consistency=None):
 def solve_round_pairings(
     team_a, team_b, handicaps, match_type="scramble", initiative="A",
     score_diff=0, profile_a=None, profile_b=None, strategy=None,
-    decision_debug=None, consistency=None
+    decision_debug=None, consistency=None, strategy_b=None
 ):
     """Sequential maximin selection with best-response counters.
 
@@ -588,6 +591,7 @@ def solve_round_pairings(
     if initiative not in ("A", "B"):
         raise ValueError("Initiative must be A or B")
     strategy = strategy or DEFAULT_STRATEGY_PROFILES["Balanced"]
+    strategies = {"A": strategy, "B": strategy_b or strategy}
     agents = {"A": Agent("Team A"), "B": Agent("Team B")}
     profiles = {"A": profile_a or StrategyProfile(), "B": profile_b or StrategyProfile()}
     remaining = {"A": list(team_a), "B": list(team_b)}
@@ -605,9 +609,10 @@ def solve_round_pairings(
             _, components = evaluate_pairing_utility(
                 own, opponent, handicaps, agents[side], match_type, diff,
                 profile=profiles[side], return_components=True, consistency=consistency)
-            score = (strategy["w_winprob"] * components["win_prob"]
-                     + strategy["w_ev_margin"] * components["exp_margin"]
-                     - strategy["w_variance"] * components["variance"] * 10.0)
+            weights = strategies[side]
+            score = (weights["w_winprob"] * components["win_prob"]
+                     + weights["w_ev_margin"] * components["exp_margin"]
+                     - weights["w_variance"] * components["variance"] * 10.0)
             return score, components
         candidates = []
         for own in first_pairs:
@@ -646,17 +651,30 @@ def solve_round_pairings(
 # ---------------------------
 # WRAPPER FOR FULL TOURNAMENT
 # ---------------------------
-def run_full_tournament(handicaps, consistency=None):
+def run_full_tournament(handicaps, consistency=None, *, captains=None, teams=None,
+                        draft_first="A", pairing_first="A", strategy_a=None,
+                        strategy_b=None, locked_pairs=None, locked_singles=None):
     # 1. Vote
-    modes = assign_voter_modes(list(handicaps.keys()))
-    captains, votes = vote_for_captains(modes, handicaps)
+    if len(handicaps) != 12:
+        raise ValueError("Exactly twelve golfers are required")
+    if captains is None:
+        modes = assign_voter_modes(list(handicaps.keys()))
+        captains, votes = vote_for_captains(modes, handicaps)
+    else:
+        captains = list(captains)
+    if len(captains) != 2 or len(set(captains)) != 2 or not set(captains) <= set(handicaps):
+        raise ValueError("Select two distinct captains from the field")
     # TEMP: create agents for captains (not used yet)
     agent_a = Agent(captains[0])
     agent_b = Agent(captains[1])
 
     # 2. Draft
-    teams, _ = snake_team_draft(captains, handicaps)
-    team_a, team_b = teams[0], teams[1]
+    if teams is None:
+        teams, _ = snake_team_draft(captains, handicaps, first=draft_first)
+    team_a, team_b = list(teams[0]), list(teams[1])
+    if (len(team_a) != 6 or len(team_b) != 6 or set(team_a + team_b) != set(handicaps)
+            or captains[0] not in team_a or captains[1] not in team_b):
+        raise ValueError("Teams must partition the field and contain their respective captains")
 
         # Utility profiles (hard-coded for now; UI dials come next)
     profile_a = StrategyProfile(
@@ -678,18 +696,18 @@ def run_full_tournament(handicaps, consistency=None):
     
     # 3. Round 1 (Scramble) — pairing selection uses explicit utility
     decision_debug_r1 = {}
-    r1_matchups, r1_pts_a, r1_pts_b, r1_holes = solve_round_pairings(
-        team_a, team_b, handicaps,
-        match_type="scramble",
-        initiative="A",
-        score_diff=0,
-        profile_a=profile_a,
-        profile_b=profile_b,
-        strategy=get_strategy(),
-        decision_debug=decision_debug_r1,
-        consistency=consistency
-    )
-
+    if locked_pairs is None:
+        r1_matchups, r1_pts_a, r1_pts_b, r1_holes = solve_round_pairings(
+            team_a, team_b, handicaps, match_type="scramble",
+            initiative=pairing_first, score_diff=0, profile_a=profile_a,
+            profile_b=profile_b, strategy=strategy_a or get_strategy(),
+            strategy_b=strategy_b, decision_debug=decision_debug_r1,
+            consistency=consistency)
+    else:
+        r1_matchups = list(locked_pairs)
+        validate_team_matchups(team_a, team_b, r1_matchups, 2)
+        r1_pts_a, r1_pts_b, r1_holes = play_locked_matchups(
+            r1_matchups, handicaps, "scramble", consistency)
 
     # 4. Round 2 (Alt)
     r2_pts_a, r2_pts_b, r2_holes = play_locked_matchups(
@@ -706,9 +724,18 @@ def run_full_tournament(handicaps, consistency=None):
     first_picker = random.choice(("A", "B")) if leader == "TIE" else leader
 
     # 6. Round 3 (Singles)
-    r3_results, r3_pts_a, r3_pts_b, r3_matchups, r3_holes = simulate_round3_singles_snake(
-        team_a, team_b, handicaps, first_picker, consistency
-    )
+    if locked_singles is None:
+        r3_results, r3_pts_a, r3_pts_b, r3_matchups, r3_holes = simulate_round3_singles_snake(
+            team_a, team_b, handicaps, first_picker, consistency)
+    else:
+        r3_matchups = list(locked_singles)
+        fixtures = [((a,), (b,)) for a, b in r3_matchups]
+        validate_team_matchups(team_a, team_b, fixtures, 1)
+        r3_pts_a, r3_pts_b, r3_holes = play_locked_matchups(
+            fixtures, handicaps, "singles", consistency)
+        r3_results = [(m["pair_a"][0], m["pair_b"][0],
+                       *tournament_points_from_hole_scorecard(m["hole_scorecard"]))
+                      for m in r3_holes]
 
     validate_team_matchups(team_a, team_b, r1_matchups, 2)
     r2_matchups = [(m["pair_a"], m["pair_b"]) for m in r2_holes]
@@ -745,353 +772,236 @@ def run_full_tournament(handicaps, consistency=None):
 # ---------------------------
 # STREAMLIT UI
 # ---------------------------
-st.title("⛳ 2027 Invitational Strategy Simulator")
-st.caption(f"12 golfers · 108 points available · {winning_threshold(108):g} to win outright")
+st.title("Insertion Invitational")
+st.caption("MESQUITE, NEVADA · 2027  |  Tournament strategy simulator")
+st.markdown("Explore the field, test your teams and prepare for the draft. Squabbit remains the official tournament scoring app.")
 
-# --- SIDEBAR CONFIG ---
-st.sidebar.header("Configuration")
-with st.sidebar:
-    with st.expander("### Edit Players"):
-        custom_handicaps = {}
-        custom_consistency = {}
-        st.caption(
-            "Think about your last five rounds on similar courses. "
-            "If you typically shoot around 87, are your scores usually close "
-            "to 87, or do you have big swings between good and bad days?"
-        )
-        consistency_levels = {
-            "Very consistent": (0.5, "Scores are usually tightly clustered."),
-            "Consistent": (0.7, "Scores stay fairly close to your usual round."),
-            "Typical": (1.0, "A normal mix of good and bad rounds."),
-            "Volatile": (1.5, "Scores often swing substantially."),
-            "Very volatile": (2.0, "Big swings between your best and worst rounds."),
-        }
-        st.caption("Left = consistent · Right = volatile. Choose the closest description.")
-        for p, h in DEFAULT_PLAYERS.items():
-            name = st.text_input(f"Player name ({p})", value=p, key=f"name_{p}").strip()
-            handicap = st.number_input(f"Handicap ({p})", value=h, step=1, key=f"hcp_{p}")
-            level = st.select_slider(
-                f"Scoring consistency ({p})",
-                options=list(consistency_levels),
-                value="Typical",
-                key=f"consistency_level_{p}",
-            )
-            spread, description = consistency_levels[level]
-            st.caption(f"{level} — {description}")
-            if name and name not in custom_handicaps:
-                custom_handicaps[name] = handicap
-                custom_consistency[name] = spread
-    st.markdown("## Strategy")
-    st.session_state.strategy_profile = st.expander(
-        "Variance profile", expanded=False).selectbox(
-        "Select Strategy Profile",
-        options=list(DEFAULT_STRATEGY_PROFILES.keys()),
-        index=list(DEFAULT_STRATEGY_PROFILES.keys()).index(st.session_state.strategy_profile),
-        help="Controls the game-theory weighting between win probability, expected margin, and variance."
-    )
+CONSISTENCY_LEVELS = {"Very consistent": 0.5, "Consistent": 0.7,
+                      "Typical": 1.0, "Volatile": 1.5, "Very volatile": 2.0}
+PROFILE_NAMES = list(DEFAULT_STRATEGY_PROFILES)
+st.sidebar.header("2027 Invitational")
+st.sidebar.markdown("**12 golfers · 2 teams · 27 holes**")
+st.sidebar.caption("Use the main workspace to edit the field and build a scenario. All projections are provisional gross-score estimates.")
+st.sidebar.markdown("**108 points available**  \\n**54.5 to win outright**")
+st.sidebar.caption("A 54–54 finish is a tie. No bonus for winning an overall match.")
 
-    with st.expander("Advanced variance knobs", expanded=False):
-        s = get_strategy()
-        w_variance = st.slider("Variance penalty", 0.0, 2.0, float(s["w_variance"]), 0.05)
-        w_downside = st.slider("Downside penalty", 0.0, 2.0, float(s["w_downside"]), 0.05)
-        w_ev_margin = st.slider("Expected margin weight", 0.0, 2.0, float(s["w_ev_margin"]), 0.05)
-        lead_protect = st.slider("Protect lead multiplier", 0.5, 1.5, float(s["lead_protect"]), 0.05)
-        trail_chase = st.slider("Chase upside multiplier", 0.5, 1.5, float(s["trail_chase"]), 0.05)
+simulator, analysis, war_room, balance = st.tabs([
+    "1 · Tournament Simulator", "2 · Team Analysis",
+    "3 · Captain's War Room", "4 · Tournament Balance"])
 
-        st.session_state.strategy_overrides = {
-            "w_variance": w_variance,
-            "w_downside": w_downside,
-            "w_ev_margin": w_ev_margin,
-            "lead_protect": lead_protect,
-            "trail_chase": trail_chase,
-        }    
-    run_btn = st.button("Run Single Simulation")
-
-
-st.sidebar.markdown("---")
-st.sidebar.write("### Monte Carlo Mode")
-num_sims = st.sidebar.number_input("Simulations", value=100, step=50)
-run_multi_btn = st.sidebar.button("Run Monte Carlo")
-
-# --- MAIN DISPLAY ---
-tab1, tab2 = st.tabs(["Single Match View", "Monte Carlo Analysis"])
-
-# TAB 1: SINGLE MATCH
-with tab1:
-    if run_btn:
-        random.seed(random.randint(0, 10000)) # New seed every click
-        if len(custom_handicaps) != 12:
-            st.error("Enter 12 unique, nonempty player names.")
-            st.stop()
-        data = run_full_tournament(custom_handicaps, custom_consistency)
-        
-        r1_matchups, r1_pts_a, r1_pts_b, r1_holes = data['r1']
-        r2_matches, r2_pts_a, r2_pts_b, r2_holes = data['r2']
-        r3_res, r3a, r3b, r3_matchups, r3_holes = data['r3']
-        r1_score_lookup = {}
-        for match in r1_holes:
-            pair_a = match["pair_a"]
-            pair_b = match["pair_b"]
-
-            final_match_score = match["hole_scorecard"][-1]["match_score"]
-
-            r1_score_lookup[pair_a] = final_match_score
-            r1_score_lookup[pair_b] = -final_match_score
-        # Display Teams
-        st.subheader(f"Captains: {data['captains'][0]} (Team A) vs {data['captains'][1]} (Team B)")
-        col1, col2 = st.columns(2)
-        with col1:
-            st.info(f"**Team A**\n\n" + ", ".join(data['team_a']))
-        with col2:
-            st.success(f"**Team B**\n\n" + ", ".join(data['team_b']))
-
-
-        # Round 1
-        st.subheader("Round 1 – Scramble")
-        # --- Decision Debug (Round 1) ---
-        dbg = data.get("decision_debug", {}).get("r1", {})
-        if dbg.get("first_match"):
-            with st.expander("Decision Debug: Round 1 Pairing Selection (Match 1)"):
-                fm = dbg["first_match"]
-
-                st.markdown(
-                    f"**Initiative:** {dbg.get('initiative')}  \n"
-                    f"**Match type:** {dbg.get('match_type')}  \n"
-                    f"**Score diff entering pairing:** {dbg.get('score_diff')}"
-                )
-                with st.popover("What is Decision Score?"):
-                    st.markdown(
-                        "- **Decision Score** is the model’s ranking for pairing options (higher = better).\n"
-                        "- It’s based on simulated outcomes: **win chance** and **expected point margin**, with a penalty for **risk/volatility**.\n"
-                        "- When a team is ahead, the model typically prefers **lower-risk** options; when behind, it tolerates **more risk**."
-                    )
- 
-                st.markdown("#### Team A: Top 3 candidate pairs (maximin / worst-case utility)")
-                df_a = format_debug_df(pd.DataFrame(fm["A_candidates_top3"]))
-                if df_a.columns.duplicated().any():
-                    df_a.columns = make_unique_columns(df_a.columns)
-                
-                def unique_preserve_order(items):
-                    seen = set()
-                    out = []
-                    for x in items:
-                        if x not in seen:
-                            out.append(x)
-                            seen.add(x)
-                    return out
-                
-                cols_a = ["Team A Pair", "Worst B Response", "Decision Score (Worst Case)", "Win %", "Expected Margin", "Variance"]
-                cols_a = [c for c in cols_a if c in df_a.columns]
-
-                st.dataframe(df_a[cols_a], hide_index=True, use_container_width=True)
-                st.success(f"Chosen Team A pair: {fm['A_chosen']}")
-
-                st.markdown("#### Team B: Top 3 responses vs chosen Team A pair")
-                df_b = format_debug_df(pd.DataFrame(fm["B_best_response_top3"]))
-
-                if df_b.columns.duplicated().any():
-                    df_b.columns = make_unique_columns(df_b.columns)
-                cols_b = ["Team B Pair", "Decision Score", "Win %", "Expected Margin", "Variance"]
-                cols_b = [c for c in cols_b if c in df_b.columns]
-                st.dataframe(df_b[cols_b], hide_index=True, use_container_width=True)
-                st.info(f"Chosen Team B pair: {fm['B_chosen']}")
-                
-                
-                from collections import Counter
-                dupe_cols_a = [c for c, k in Counter(cols_a).items() if k > 1]
-                if dupe_cols_a:
-                    st.warning(f"Duplicate cols_a entries: {dupe_cols_a}")
-
-                st.dataframe(df_a[cols_a], hide_index=True, use_container_width=True)
-                st.success(f"Chosen Team A pair: {fm['A_chosen']}")
-
-                st.markdown("#### Team B: Top 3 responses vs chosen Team A pair")
-                df_b = format_debug_df(pd.DataFrame(fm["B_best_response_top3"]))
-
-                cols_b = ["Team B Pair", "Decision Score", "Win %", "Expected Margin", "Variance"]
-                cols_b = [c for c in cols_b if c in df_b.columns]
-                st.dataframe(df_b[cols_b], hide_index=True, use_container_width=True)
-                st.info(f"Chosen Team B pair: {fm['B_chosen']}")
-
-                st.caption(
-                    "How to read this: When picking pairings, captains weigh win odds and scoring potential. "
-                    "If they’re ahead, they play it safe; if they’re behind, they’re willing to take risks."
-                )
-
-        for match_idx, match in enumerate(r1_holes):
-            pair_a = match["pair_a"]
-            pair_b = match["pair_b"]
-            hole_scorecard = match["hole_scorecard"]
-            st.markdown(
-                f"**Match {match_idx + 1}: "
-                f"{pair_a[0]} & {pair_a[1]} vs {pair_b[0]} & {pair_b[1]}**"
-            )
-
-            rows = []
-            match_pts_a = 0.0
-            match_pts_b = 0.0
-
-            for h in hole_scorecard:
-                pa, pb = points_from_winner(h["hole_winner"])
-                match_pts_a += pa
-                match_pts_b += pb
-                rows.append({
-                    "Hole": h["hole"],
-                    "Par": h["par"],
-                    f"({pair_a[0]} & {pair_a[1]})": h["strokes_a"],
-                    f"({pair_b[0]} & {pair_b[1]})": h["strokes_b"],
-                    "Result:": (
-                        "½" if h["hole_winner"] == "HALVE"
-                        else f"Team {h['hole_winner']}"),
-                    
-                    "Match": (
-                            "AS" if h["match_score"] == 0
-                            else f"A +{h['match_score']}" if h["match_score"] > 0
-                            else f"B +{abs(h['match_score'])}"
-                    )
-            
-                })
-            df = pd.DataFrame(rows)
-            st.dataframe(df, hide_index=True, use_container_width=True)
-
-        # Round 2
-        st.markdown("### Round 2: Alt Shot")
-        
-        r2_data = []
-        for (pair_a, pair_b) in r2_matches:
-            r2_data.append({"Team A Pair": " & ".join(pair_a), "Team B Pair": " & ".join(pair_b)})
-        st.dataframe(pd.DataFrame(r2_data), hide_index=True, use_container_width=True)
-
-        total_score_a = r1_pts_a + r2_pts_a
-        total_score_b = r1_pts_b + r2_pts_b
-        st.caption(f"Score after R2: Team A {total_score_a} - {total_score_b} Team B")
-        
-        st.markdown("#### Round 2 Hole-by-Hole Scores")
-
-        for match_idx, match in enumerate(r2_holes):
-            pair_a = match["pair_a"]
-            pair_b = match["pair_b"]
-            hole_scorecard = match["hole_scorecard"]
-
-            st.markdown(
-                f"**Match {match_idx + 1}: "
-                f"{pair_a[0]} & {pair_a[1]} vs {pair_b[0]} & {pair_b[1]}**"
-            )
-            col_a = f"{pair_a[0]} & {pair_a[1]}"
-            col_b = f"{pair_b[0]} & {pair_b[1]}"
-            df = pd.DataFrame(hole_scorecard)
-            df = df.rename(columns={
-                "hole": "Hole",
-                "par": "Par",
-                "strokes_a": col_a,
-                "strokes_b": col_b,
-                "hole_winner": "Result",
-                "match_score": "Match"
-            })
-
-            def format_result(x):
-                if x == "HALVE": return "½"
-                if x == "A": return "A"
-                if x == "B": return "B"
-                return x
-            df["Result"] = df["Result"].map({"A": "A", "B": "B", "HALVE": "½"}).fillna(df["Result"])
-
-            def format_match(ms):
-                if ms == 0: return "AS"
-                if ms > 0: return f"A +{ms}"
-                return f"B +{abs(ms)}"
-            df["Match"] = df["Match"].apply(format_match)
-            st.dataframe(
-                df[["Hole", "Par", col_a, col_b,
-                    "Result",
-                    "Match"]],
-                hide_index=True,
-                use_container_width=True
-            )
-        
-        # Round 3
-        st.markdown("### Round 3: Singles")
-        st.markdown("### Drafted Round 3 Matchups")
-        st.caption(f"Round 2 leader: {data['round2_leader']} · First pick: Team {data['round3_first_picker']}")
-        st.dataframe(
-            pd.DataFrame(
-                [{"Match": i + 1, "Team A": a, "Team B": b} for i, (a, b) in enumerate(r3_matchups)]
-            ),
-            hide_index=True,
-            use_container_width=True
-        )
-        st.markdown("### Round 3 Hole-by-Hole Scores")
-        for i, match in enumerate(r3_holes):
-            a_name = match["pair_a"][0]
-            b_name = match["pair_b"][0] # Singles, so only one name per pair
-            st.markdown(f"**Match {i + 1}: {a_name} vs {b_name}**")
-            df = pd.DataFrame(match["hole_scorecard"]).rename(columns={
-                "hole": "Hole",
-                "par": "Par",
-                "strokes_a": a_name,
-                "strokes_b": b_name,
-                "hole_winner": "Result",
-                "match_score": "Match"
-            })
-
-            df["Result"] = df["Result"].map({"A": "A", "B": "B", "HALVE": "½"}).fillna(df["Result"])
-
-            def format_match(ms):
-                if ms == 0: return "AS"
-                if ms > 0: return f"A +{ms}"
-                return f"B +{abs(ms)}"
-            df["Match"] = df["Match"].apply(format_match)
-
-            st.dataframe(
-                df[["Hole", "Par", a_name, b_name, "Result", "Match"]],
-                hide_index=True,
-                use_container_width=True
-            )
-       
-        # Final
-        fa, fb = data['final']
-        tp_a, tp_b = data["tournament_points"]
-        
-        
+with simulator:
+    st.subheader("Build your tournament")
+    st.write("Set the field and captain selection, then generate a sample tournament. Its teams and settings become your starting scenario in the other tabs.")
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Round 1 · Scramble", "27 pts", help="Three 2v2 matches, nine holes each")
+    c2.metric("Round 2 · Alternate shot", "27 pts", help="Same partners and opponents")
+    c3.metric("Round 3 · Singles", "54 pts", help="Six head-to-head matches after the captain draft")
+    with st.expander("Rules and scoring"):
+        st.markdown("Each hole is worth one point: lower gross strokes win 1; equal strokes award 0.5 to each side. The captain leading after 18 holes chooses singles draft priority; the current simulator assumes they choose first, with a coin flip if tied. All 27 holes are played. An overall match win adds no bonus.")
+    st.subheader("Player field")
+    st.caption("Think of five recent rounds on similar courses. Were scores tightly clustered or did they swing widely? Choose the closest consistency description. The initial field contains legacy values and placeholders; edit them for 2027.")
+    roster = st.data_editor(
+        pd.DataFrame([{"Player": p, "Handicap": h, "Consistency": "Typical"}
+                      for p, h in DEFAULT_PLAYERS.items()]),
+        key="roster_editor_v1", hide_index=True, num_rows="fixed", width="stretch",
+        column_config={
+            "Player": st.column_config.TextColumn("Player", required=True),
+            "Handicap": st.column_config.NumberColumn("Handicap", required=True, min_value=-10.0, max_value=54.0, step=0.1),
+            "Consistency": st.column_config.SelectboxColumn("Scoring consistency", options=list(CONSISTENCY_LEVELS), required=True,
+                help="Very consistent = tightly clustered scores; volatile = large swings."),
+        })
+    names = [str(p).strip() for p in roster["Player"]]
+    valid = (len(names) == 12 and len(set(names)) == 12 and all(names)
+             and roster["Player"].notna().all() and roster["Handicap"].notna().all()
+             and roster["Consistency"].isin(CONSISTENCY_LEVELS).all())
+    custom_handicaps = dict(zip(names, roster["Handicap"])) if valid else {}
+    custom_consistency = {p: CONSISTENCY_LEVELS[c] for p, c in zip(names, roster["Consistency"])} if valid else {}
+    st.subheader("Captain selection")
+    selection = st.radio("How should captains be selected?", ["Simulated election", "Choose captains"], horizontal=True)
+    selected_captains = None
+    if selection == "Choose captains" and valid:
+        left, right = st.columns(2)
+        captain_a = left.selectbox("Team A captain", names, key="setup_captain_a")
+        captain_b = right.selectbox("Team B captain", [p for p in names if p != captain_a], key="setup_captain_b")
+        selected_captains = [captain_a, captain_b]
+    left, mid, right = st.columns(3)
+    draft_first = left.selectbox("First team-draft pick", ["A", "B"], key="setup_draft_first")
+    profile_a = mid.selectbox("Team A pairing approach", PROFILE_NAMES, index=1, key="setup_profile_a")
+    profile_b = right.selectbox("Team B pairing approach", PROFILE_NAMES, index=1, key="setup_profile_b")
+    st.caption("Pairing approaches currently affect scramble selection only. Team drafting retains the original handicap-based heuristic; singles use expected points.")
+    if not valid:
+        st.error("Enter 12 unique names, valid handicaps and consistency levels.")
+    if st.button("Generate tournament", type="primary", disabled=not valid, key="generate_tournament"):
+        settings = {"handicaps": custom_handicaps.copy(), "consistency": custom_consistency.copy(),
+                    "captains": selected_captains, "draft_first": draft_first,
+                    "profile_a": profile_a, "profile_b": profile_b}
+        data = run_full_tournament(settings["handicaps"], settings["consistency"],
+            captains=selected_captains, draft_first=draft_first,
+            strategy_a=DEFAULT_STRATEGY_PROFILES[profile_a], strategy_b=DEFAULT_STRATEGY_PROFILES[profile_b])
+        st.session_state["baseline_scenario"] = {"settings": settings, "data": data}
+        st.session_state["analysis_runs"] = []
+        st.session_state.pop("balance_result", None)
+    baseline = st.session_state.get("baseline_scenario")
+    if baseline:
+        data = baseline["data"]
+        if (custom_handicaps != baseline["settings"]["handicaps"] or
+            custom_consistency != baseline["settings"]["consistency"] or
+            selected_captains != baseline["settings"]["captains"] or
+            draft_first != baseline["settings"]["draft_first"] or
+            profile_a != baseline["settings"]["profile_a"] or
+            profile_b != baseline["settings"]["profile_b"]):
+            st.info("Inputs have changed. Generate a new tournament to replace the saved baseline.")
         st.divider()
-        st.subheader("Final Scores")
-        m1, m2, m3 = st.columns(3)
-        m1.metric("Team A Final", tp_a)
-        m2.metric("Team B Final", tp_b)
-        m3.write(f"### Winner: {data['winner']}")
+        st.subheader("Your saved tournament")
+        a, b, w = st.columns(3)
+        a.metric("Team A", f"{data['final'][0]:g}")
+        b.metric("Team B", f"{data['final'][1]:g}")
+        w.metric("Result", data["winner"])
+        left, right = st.columns(2)
+        for col, side, captain in ((left, "a", data["captains"][0]), (right, "b", data["captains"][1])):
+            col.markdown(f"**Team {side.upper()} · Captain {captain}**")
+            col.write(", ".join(data["team_" + side]))
+        rows = []
+        for key, title, holes in (("r1", "Scramble", data["r1"][3]),
+                                   ("r2", "Alternate shot", data["r2"][3]),
+                                   ("r3", "Singles", data["r3"][4])):
+            rows.append({"Round": title, "Team A": data[key][1], "Team B": data[key][2]})
+            with st.expander(f"{title} · {data[key][1]:g} – {data[key][2]:g}"):
+                if key == "r2":
+                    st.caption("Partners and opponents are locked from the scramble.")
+                if key == "r3":
+                    st.caption(f"Leader after Round 2: {data['round2_leader']} · Draft initiative: {data['round3_first_picker']}")
+                for match in holes:
+                    pa, pb = tournament_points_from_hole_scorecard(match["hole_scorecard"])
+                    st.markdown(f"**{' & '.join(match['pair_a'])} vs {' & '.join(match['pair_b'])} — {pa:g} : {pb:g}**")
+                    card = pd.DataFrame(match["hole_scorecard"])[["hole", "par", "strokes_a", "strokes_b", "hole_winner"]]
+                    card.columns = ["Hole", "Par", "Team A strokes", "Team B strokes", "Result"]
+                    card["Result"] = card["Result"].replace("HALVE", "Tie")
+                    st.dataframe(card, hide_index=True, width="stretch")
+        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+        debug = data.get("decision_debug", {}).get("r1", {}).get("first_match")
+        if debug:
+            with st.expander("Why did the captains choose their first scramble matchup?"):
+                st.caption("The current heuristic weighs expected points, win probability and scoring variance for one matchup at a time.")
+                st.dataframe(format_debug_df(pd.DataFrame(debug["A_candidates_top3"])), hide_index=True, width="stretch")
+                st.dataframe(format_debug_df(pd.DataFrame(debug["B_best_response_top3"])), hide_index=True, width="stretch")
+        st.success("Baseline saved for Team Analysis and the War Room.")
 
-# TAB 2: MONTE CARLO
-with tab2:
-    if run_multi_btn:
-        if len(custom_handicaps) != 12:
-            st.error("Enter 12 unique, nonempty player names.")
-            st.stop()
-        st.write(f"Running {num_sims} simulations...")
-        progress_bar = st.progress(0)
-        
-        results = []
-        winners = []
-        margin = []
+baseline = st.session_state.get("baseline_scenario")
+with analysis:
+    st.subheader("Test your teams")
+    st.write("Use your saved scenario, lock rosters or matchups, and compare repeated tournament outcomes under different pairing approaches. Each run resamples golfer performance.")
+    if not baseline:
+        st.info("Generate a tournament in the first tab to get started.")
+    else:
+        settings, data = baseline["settings"], baseline["data"]
+        left, right = st.columns(2)
+        left.markdown(f"**Team A · {data['captains'][0]}**")
+        left.write(", ".join(data["team_a"]))
+        right.markdown(f"**Team B · {data['captains'][1]}**")
+        right.write(", ".join(data["team_b"]))
+        mode = st.radio("What stays fixed?", ["Teams and captains", "Captains only (redraft teams)", "Teams and all matchups"], horizontal=True)
+        col_a, col_b, col_c = st.columns(3)
+        a_profile = col_a.selectbox("A pairing approach", PROFILE_NAMES, index=PROFILE_NAMES.index(settings["profile_a"]), key="analysis_a")
+        b_profile = col_b.selectbox("B pairing approach", PROFILE_NAMES, index=PROFILE_NAMES.index(settings["profile_b"]), key="analysis_b")
+        first = col_c.selectbox("First pick (if redrafting teams)", ["A", "B"], index=0 if settings["draft_first"] == "A" else 1)
+        count = st.number_input("Simulations", min_value=10, max_value=2000, value=100, step=50, key="analysis_count")
+        st.caption("Pairing approach affects scramble selection only. With all matchups locked, strategy settings have no effect. Redrafting with the same captains and priority is deterministic under the current team-draft heuristic.")
+        if st.button("Run team analysis", type="primary"):
+            progress = st.progress(0)
+            results = []
+            for idx in range(int(count)):
+                result = run_full_tournament(settings["handicaps"], settings["consistency"],
+                    captains=data["captains"],
+                    teams=None if mode.startswith("Captains only") else (data["team_a"], data["team_b"]),
+                    draft_first=first, strategy_a=DEFAULT_STRATEGY_PROFILES[a_profile],
+                    strategy_b=DEFAULT_STRATEGY_PROFILES[b_profile],
+                    locked_pairs=data["r1"][0] if mode == "Teams and all matchups" else None,
+                    locked_singles=data["r3"][3] if mode == "Teams and all matchups" else None)
+                results.append({"Winner": result["winner"], "A": result["final"][0], "B": result["final"][1]})
+                progress.progress((idx + 1) / int(count))
+            frame = pd.DataFrame(results)
+            runs = st.session_state.setdefault("analysis_runs", [])
+            runs.append({"Scenario": mode, "A approach": a_profile, "B approach": b_profile,
+                "Draft first": first if mode.startswith("Captains only") else "Locked",
+                "Runs": int(count), "A wins %": 100 * (frame["Winner"] == "Team A").mean(),
+                "B wins %": 100 * (frame["Winner"] == "Team B").mean(),
+                "Ties %": 100 * (frame["Winner"] == "Tie").mean(),
+                "A mean points": frame["A"].mean(), "B mean points": frame["B"].mean()})
+            st.session_state["latest_analysis"] = frame
+        runs = st.session_state.get("analysis_runs", [])
+        if runs:
+            st.subheader("Compare experiments")
+            st.dataframe(pd.DataFrame(runs).round(1), hide_index=True, width="stretch")
+            last = runs[-1]
+            x, y, z = st.columns(3)
+            x.metric("Team A wins", f"{last['A wins %']:.1f}%")
+            y.metric("Team B wins", f"{last['B wins %']:.1f}%")
+            z.metric("Ties", f"{last['Ties %']:.1f}%")
+            frame = st.session_state["latest_analysis"]
+            st.plotly_chart(px.histogram(frame.assign(Margin=frame["A"]-frame["B"]), x="Margin", color="Winner",
+                title="Latest experiment · point margin"), width="stretch")
 
-        for i in range(num_sims):
-            # No fixed seed here, we want variance
-            res = run_full_tournament(custom_handicaps, custom_consistency)
-            diff = res['final'][0] - res['final'][1] # A - B
-            results.append(res)
-            winners.append(res['winner'])
-            margin.append(diff)
-            progress_bar.progress((i + 1) / num_sims)
-        
-        # Analytics
-        df_res = pd.DataFrame({"Winner": winners, "Margin (A - B)": margin})
-        
-        st.subheader("Win Distribution")
-        fig = px.histogram(df_res, x="Margin (A - B)", color="Winner", nbins=20, 
-                           title="Distribution of Point Margins (Positive = A Wins)")
-        st.plotly_chart(fig, use_container_width=True)
-        
-        win_counts = df_res['Winner'].value_counts()
-        st.write("### Win Counts")
-        st.bar_chart(win_counts)
+with war_room:
+    st.subheader("Know your opponents")
+    st.write("Explore your singles matchups against the saved field. Compare projected win probability and expected hole points; a difficult matchup can still contribute to your team's total.")
+    if not baseline:
+        st.info("Generate a tournament to establish the player field.")
+    else:
+        settings = baseline["settings"]
+        h, c = settings["handicaps"], settings["consistency"]
+        player = st.selectbox("Select yourself", list(h), key="war_player")
+        rows = []
+        for opponent in h:
+            if opponent == player:
+                continue
+            stats = matchup_statistics((player,), (opponent,), h, "singles", c)
+            rows.append({"Opponent": opponent, "Handicap": h[opponent],
+                         "Win probability %": 100*stats["win_prob"],
+                         "Expected points / 9": (9+stats["exp_margin"])/2})
+        st.dataframe(pd.DataFrame(rows).sort_values("Expected points / 9").round(2),
+                     hide_index=True, width="stretch")
+        st.caption("Win probability excludes ties. These are model projections, not measured player results.")
+        st.markdown("**Coming next:** draft recommendations, partnership comparisons, manual team editing and singles strategy using the actual score after Round 2.")
 
-        st.dataframe(win_counts)
+with balance:
+    st.subheader("Does the format stay competitive?")
+    st.write("Repeat full tournaments using the saved field. Captains and teams are regenerated; player identities stay fixed. This measures outcomes under the current drafting assumptions, not proof of fairness.")
+    if not baseline:
+        st.info("Generate a tournament to establish a field first.")
+    else:
+        settings = baseline["settings"]
+        count = st.number_input("Full tournaments", min_value=10, max_value=2000, value=100, step=50, key="balance_count")
+        if st.button("Run tournament balance", type="primary"):
+            progress = st.progress(0)
+            player_totals = {p: {"wins": 0, "ties": 0, "captain": 0, "margin": 0.0} for p in settings["handicaps"]}
+            margins = []
+            for idx in range(int(count)):
+                res = run_full_tournament(settings["handicaps"], settings["consistency"],
+                    draft_first=settings["draft_first"],
+                    strategy_a=DEFAULT_STRATEGY_PROFILES[settings["profile_a"]],
+                    strategy_b=DEFAULT_STRATEGY_PROFILES[settings["profile_b"]])
+                margin = res["final"][0] - res["final"][1]
+                margins.append(margin)
+                for side in ("a", "b"):
+                    for p in res["team_" + side]:
+                        total = player_totals[p]
+                        total["wins"] += res["winner"] == "Team " + side.upper()
+                        total["ties"] += res["winner"] == "Tie"
+                        total["captain"] += p in res["captains"]
+                        total["margin"] += margin if side == "a" else -margin
+                progress.progress((idx + 1)/int(count))
+            st.session_state["balance_result"] = {
+                "n": int(count), "margins": margins,
+                "players": [{"Player": p, "Handicap": settings["handicaps"][p],
+                             "Team win %": 100*t["wins"]/count, "Tie %": 100*t["ties"]/count,
+                             "Captain %": 100*t["captain"]/count, "Mean team margin": t["margin"]/count}
+                            for p,t in player_totals.items()]}
+        result = st.session_state.get("balance_result")
+        if result:
+            st.caption(f"{result['n']} tournaments · randomized captain elections")
+            st.dataframe(pd.DataFrame(result["players"]).sort_values("Team win %", ascending=False).round(1),
+                         hide_index=True, width="stretch")
+            st.plotly_chart(px.histogram(pd.DataFrame({"Absolute margin": [abs(m) for m in result["margins"]]}),
+                                        x="Absolute margin", title="How close are the tournaments?"), width="stretch")
+            st.caption("Player win rates are associations, not isolated causal effects. Draft position, teammates and captain selection all influence them.")
