@@ -846,23 +846,30 @@ with simulator:
     st.subheader("Build your tournament")
     st.write("Set the field and captain selection, then generate a sample tournament. Its teams and settings become your starting scenario in the other tabs.")
     st.subheader("Player field")
-    st.caption("Think of five recent rounds on similar courses. Were scores tightly clustered or did they swing widely? Choose the closest consistency description. The initial field contains legacy values and placeholders; edit them for 2027.")
-    roster = st.data_editor(
-        pd.DataFrame([{"Player": p, "Handicap": h, "Consistency": "Typical"}
-                      for p, h in DEFAULT_PLAYERS.items()]),
-        key="roster_editor_v1", hide_index=True, num_rows="fixed", width="stretch",
-        column_config={
-            "Player": st.column_config.TextColumn("Player", required=True),
-            "Handicap": st.column_config.NumberColumn("Handicap", required=True, min_value=-10.0, max_value=54.0, step=0.1),
-            "Consistency": st.column_config.SelectboxColumn("Scoring consistency", options=list(CONSISTENCY_LEVELS), required=True,
-                help="Very consistent = tightly clustered scores; volatile = large swings."),
-        })
-    names = [str(p).strip() for p in roster["Player"]]
-    valid = (len(names) == 12 and len(set(names)) == 12 and all(names)
-             and roster["Player"].notna().all() and roster["Handicap"].notna().all()
-             and roster["Consistency"].isin(CONSISTENCY_LEVELS).all())
-    custom_handicaps = dict(zip(names, roster["Handicap"])) if valid else {}
-    custom_consistency = {p: CONSISTENCY_LEVELS[c] for p, c in zip(names, roster["Consistency"])} if valid else {}
+    st.caption("Think about your last five rounds on similar courses. Are your scores usually close together, or do they swing widely?")
+    with st.expander("How to choose scoring consistency"):
+        st.markdown("**Very consistent:** tightly clustered scores · **Consistent:** fairly steady · **Typical:** normal ups and downs · **Volatile:** large swings · **Very volatile:** dramatic swings. These are subjective estimates, not measured statistics.")
+    roster_rows = []
+    with st.container(border=True):
+        # Native inputs use readable labels and predictable widths, unlike
+        # the grid editor's canvas-based headers and mixed cell alignment.
+        for idx, (p, h) in enumerate(DEFAULT_PLAYERS.items()):
+            name_col, handicap_col, consistency_col = st.columns([2, 1.5, 3], gap="small")
+            name = name_col.text_input("Player name", value=p, key=f"roster_name_{idx}",
+                                       label_visibility="visible" if idx == 0 else "collapsed")
+            handicap = handicap_col.number_input("Handicap", min_value=-10.0, max_value=54.0,
+                                                  value=float(h), step=0.1, format="%.1f",
+                                                  key=f"roster_hcp_{idx}",
+                                                  label_visibility="visible" if idx == 0 else "collapsed")
+            level = consistency_col.selectbox("Scoring consistency", list(CONSISTENCY_LEVELS),
+                                              index=2, key=f"roster_level_{idx}",
+                                              label_visibility="visible" if idx == 0 else "collapsed")
+            roster_rows.append((name.strip(), handicap, level))
+    names = [row[0] for row in roster_rows]
+    valid = len(names) == 12 and len(set(names)) == 12 and all(names)
+    custom_handicaps = {name: h for name, h, _ in roster_rows} if valid else {}
+    custom_consistency = {name: CONSISTENCY_LEVELS[level] for name, _, level in roster_rows} if valid else {}
+    st.caption("12 player slots · Initial names and handicaps include legacy values and placeholders.")
     st.subheader("Captain selection")
     selection = st.radio("How should captains be selected?", ["Simulated election", "Choose captains"], horizontal=True)
     selected_captains = None
