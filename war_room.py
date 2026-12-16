@@ -108,3 +108,60 @@ def draft_options(captains, handicaps, consistency, first, picks, strategy_a, st
         options.append({"player":candidate,"teams":projected,"field_points":(9+margin)/2,
                         "field_win":win,"risk":var**0.5})
     return teams,turn,options
+
+
+def partnership_partitions(players):
+    """Each unordered partition into pairs appears exactly once."""
+    players = tuple(players)
+    if len(players) % 2 or len(set(players)) != len(players):
+        raise ValueError("Expected an even number of distinct golfers")
+    if not players:
+        yield ()
+        return
+    for i in range(1, len(players)):
+        pair = (players[0], players[i])
+        rest = players[1:i] + players[i+1:]
+        for tail in partnership_partitions(rest):
+            yield (pair,) + tail
+
+
+def partnership_plan(own, opponent, handicaps, consistency=None):
+    """Rank own partnerships against every opposing partition and assignment.
+
+    Primary objective: maximize the minimum expected combined hole points.
+    Average across all possible opposing configurations is a secondary criterion,
+    not a prediction of how often opponents choose each configuration.
+    """
+    from itertools import combinations
+    own, opponent = tuple(own), tuple(opponent)
+    if (len(own) != 6 or len(opponent) != 6 or len(set(own+opponent)) != 12
+            or not set(own+opponent) <= set(handicaps)):
+        raise ValueError("Expected two disjoint six-player teams")
+    cache = {}
+    for a in combinations(own, 2):
+        for b in combinations(opponent, 2):
+            cache[a,b] = tuple((9+matchup_statistics(a,b,handicaps,fmt,consistency)["exp_margin"])/2
+                               for fmt in ("scramble","alt"))
+    opp_orders = [order for partition in partnership_partitions(opponent)
+                  for order in permutations(partition)]
+    plans = []
+    for partition in partnership_partitions(own):
+        scenarios = []
+        for order in opp_orders:
+            matches = []
+            for a,b in zip(partition,order):
+                scr,alt = cache[a,b]
+                matches.append({"own":a,"opponent":b,"scramble":scr,"alt":alt,
+                                "combined":scr+alt})
+            scr = sum(m["scramble"] for m in matches)
+            alt = sum(m["alt"] for m in matches)
+            scenarios.append({"matches":matches,"scramble":scr,"alt":alt,
+                              "combined":scr+alt})
+        worst = min(scenarios,key=lambda x:x["combined"])
+        best = max(scenarios,key=lambda x:x["combined"])
+        avg = sum(x["combined"] for x in scenarios)/len(scenarios)
+        plans.append({"pairs":partition,"worst":worst,"best":best,"average":avg,
+                      "average_scramble":sum(x["scramble"] for x in scenarios)/len(scenarios),
+                      "average_alt":sum(x["alt"] for x in scenarios)/len(scenarios)})
+    return sorted(plans,key=lambda p:(round(p["worst"]["combined"],10),
+                                      round(p["average"],10)),reverse=True)
