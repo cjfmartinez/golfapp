@@ -65,10 +65,18 @@ class SimulatorIntegrationTests(unittest.TestCase):
                 if lead_a != lead_b:
                     self.assertEqual(data["round3_first_picker"], data["round2_leader"])
 
-    def test_equal_singles_scores_split_all_nine_points(self):
-        a, b, holes, _ = self.engine["play_match"](("A",), ("B",), {"A":10,"B":10}, "singles")
+    def test_equal_actual_strokes_split_all_nine_points(self):
+        from unittest.mock import patch
+        with patch.dict(self.engine, {"sample_strokes": lambda *args, **kwargs: 4}):
+            a, b, holes, _ = self.engine["play_match"](("A",), ("B",), {"A":10,"B":10}, "singles")
         self.assertEqual((a,b), (4.5,4.5))
         self.assertEqual(len(holes), 9)
+
+    def test_equal_handicaps_do_not_force_equal_scores(self):
+        random.seed(42)
+        outcomes = [self.engine["play_match"](("A",), ("B",), {"A":10,"B":10}, "singles")[0]
+                    for _ in range(20)]
+        self.assertGreater(len(set(outcomes)), 1)
 
     def test_draft_allocates_ten_non_captains(self):
         names = list(self.roster)
