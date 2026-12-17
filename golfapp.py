@@ -833,7 +833,7 @@ def show_team_cards(team_a, team_b, captains=None, handicaps=None):
     cards = []
     for idx, team in enumerate((team_a, team_b)):
         side = "AB"[idx]
-        title = f"Team {side}" + (f" · {captains[idx]}" if captains else "")
+        title = f"Team {captains[idx]}" if captains else f"Team {side}"
         members = []
         for p in team:
             suffix = f" · {handicaps[p]:g} HCP" if handicaps is not None else ""
@@ -1044,29 +1044,28 @@ with simulator:
             st.info("Inputs have changed. Generate a new tournament to replace the saved baseline.")
         section_heading("Step 3 · Tournament results", "Review your teams, scores and matchups.")
         a, b, w = st.columns(3)
-        a.metric("Team A", f"{data['final'][0]:g}")
-        b.metric("Team B", f"{data['final'][1]:g}")
-        w.metric("Result", data["winner"])
-        left, right = st.columns(2)
-        for col, side, captain in ((left, "a", data["captains"][0]), (right, "b", data["captains"][1])):
-            col.markdown(f"**Team {side.upper()} · Captain {captain}**")
-            col.write(", ".join(data["team_" + side]))
+        name_a, name_b = [f"Team {p}" for p in data["captains"]]
+        a.metric(name_a, f"{data['final'][0]:g}")
+        b.metric(name_b, f"{data['final'][1]:g}")
+        winner_name = {"Team A": name_a, "Team B": name_b}.get(data["winner"], data["winner"])
+        w.metric("Result", winner_name)
+        show_team_cards(data["team_a"], data["team_b"], data["captains"], baseline["settings"]["handicaps"])
         rows = []
         for key, title, holes in (("r1", "Scramble", data["r1"][3]),
                                    ("r2", "Alternate shot", data["r2"][3]),
                                    ("r3", "Singles", data["r3"][4])):
-            rows.append({"Round": title, "Team A": data[key][1], "Team B": data[key][2]})
+            rows.append({"Round": title, name_a: data[key][1], name_b: data[key][2]})
             with st.expander(f"{title} · {data[key][1]:g} – {data[key][2]:g}"):
                 if key == "r2":
                     st.caption("Partners and opponents are locked from the scramble.")
                 if key == "r3":
-                    st.caption(f"Leader after Round 2: {data['round2_leader']} · Draft initiative: {data['round3_first_picker']}")
+                    st.caption(f"Leader after Round 2: { {'A': name_a, 'B': name_b}.get(data['round2_leader'], data['round2_leader'])} · First pick: { {'A': name_a, 'B': name_b}.get(data['round3_first_picker'], data['round3_first_picker'])}")
                 for match in holes:
                     pa, pb = tournament_points_from_hole_scorecard(match["hole_scorecard"])
                     st.markdown(f"**{' & '.join(match['pair_a'])} vs {' & '.join(match['pair_b'])} — {pa:g} : {pb:g}**")
                     card = pd.DataFrame(match["hole_scorecard"])[["hole", "par", "strokes_a", "strokes_b", "hole_winner"]]
-                    card.columns = ["Hole", "Par", "Team A strokes", "Team B strokes", "Result"]
-                    card["Result"] = card["Result"].replace("HALVE", "Tie")
+                    card.columns = ["Hole", "Par", f"{name_a} strokes", f"{name_b} strokes", "Result"]
+                    card["Result"] = card["Result"].replace({"HALVE": "Tie", "A": name_a, "B": name_b})
                     st.dataframe(card, hide_index=True, width="stretch")
         st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
         debug = data.get("decision_debug", {}).get("r1", {}).get("first_match")
@@ -1122,8 +1121,8 @@ with analysis:
             teams = None
         section_heading("2 · Captain approach", "Keep the defaults or change how each captain makes decisions.")
         left, right = st.columns(2)
-        a_profile = left.selectbox("Team A strategy", PROFILE_NAMES, index=PROFILE_NAMES.index(settings["profile_a"]), key="analysis_a_"+v)
-        b_profile = right.selectbox("Team B strategy", PROFILE_NAMES, index=PROFILE_NAMES.index(settings["profile_b"]), key="analysis_b_"+v)
+        a_profile = left.selectbox(f"Team {captains[0]} strategy", PROFILE_NAMES, index=PROFILE_NAMES.index(settings["profile_a"]), key="analysis_a_"+v)
+        b_profile = right.selectbox(f"Team {captains[1]} strategy", PROFILE_NAMES, index=PROFILE_NAMES.index(settings["profile_b"]), key="analysis_b_"+v)
         wa, wb = DEFAULT_STRATEGY_PROFILES[a_profile].copy(), DEFAULT_STRATEGY_PROFILES[b_profile].copy()
         st.caption("Conservative prioritizes lower scoring risk; aggressive tolerates more risk in pursuit of expected points. Both are rational heuristics, not predictions of personality.")
         with st.expander("Customize how each captain makes decisions"):
@@ -1147,7 +1146,7 @@ with analysis:
             left, right = st.columns(2)
             for side, col, w, profile in (("A", left, wa, a_profile), ("B", right, wb, b_profile)):
                 with col:
-                    st.markdown(f"**Team {side} · Captain {captains[0 if side == 'A' else 1]}**")
+                    st.markdown(f"**Team {captains[0 if side == 'A' else 1]}**")
                     customize = st.checkbox("Customize this captain", value=False,
                         key=f"custom_strategy_{side}_{v}_{profile}")
                     risk = st.select_slider("How much risk would you take?",
@@ -1173,7 +1172,7 @@ with analysis:
         elif mode == "Build teams manually":
             pool = [p for p in names if p not in captains]
             defaults = [p for p in data["team_a"] if p in pool][:5]
-            picks = st.multiselect("Select five teammates for Captain A", pool, default=defaults,
+            picks = st.multiselect(f"Select five teammates for {captains[0]}", pool, default=defaults,
                                    max_selections=5, key="manual_team_"+v+repr(captains))
             if len(picks) == 5:
                 teams = ([captains[0]] + picks, [captains[1]] + [p for p in pool if p not in picks])
@@ -1225,15 +1224,16 @@ with analysis:
                 format_func=lambda idx: f"{idx+1}. {runs[idx]['Experiment']}", key="inspect_experiment_"+v+str(len(runs)))
             run = runs[selected]
             x, y, z = st.columns(3)
-            x.metric("Team A wins", f"{run['A wins %']:.1f}%")
-            y.metric("Team B wins", f"{run['B wins %']:.1f}%")
+            result_a, result_b = [f"Team {p}" for p in run["details"]["Captains"]]
+            x.metric(f"{result_a} wins", f"{run['A wins %']:.1f}%")
+            y.metric(f"{result_b} wins", f"{run['B wins %']:.1f}%")
             z.metric("Ties", f"{run['Ties %']:.1f}%")
             frame = run["frame"]
-            round_rows = [{"Round": title, "Team A": frame[col].mean(), "Team B": total-frame[col].mean()}
+            round_rows = [{"Round": title, result_a: frame[col].mean(), result_b: total-frame[col].mean()}
                 for title,col,total in (("Scramble","Scramble A",27), ("Alternate shot","Alternate A",27), ("Singles","Singles A",54))]
             st.dataframe(pd.DataFrame(round_rows).round(2), hide_index=True, width="stretch")
             st.plotly_chart(px.histogram(frame.assign(Margin=frame["A"]-frame["B"]), x="Margin", color="Winner",
-                title="Point margin distribution (positive = Team A)"), width="stretch")
+                title=f"Point margin distribution (positive = {result_a})"), width="stretch")
             with st.expander("Saved experiment settings"):
                 st.json(run["details"])
             st.caption("Monte Carlo percentages are estimates. Small differences between runs may be sampling noise; at 500 runs a near-50% win rate has roughly ±4.4 percentage points of sampling uncertainty.")
@@ -1299,10 +1299,10 @@ with war_room:
                 ca=st.selectbox("Captain A",names,index=names.index(initial_captains[0]),key="war_ca_"+wk)
                 other=[p for p in names if p!=ca]
                 cb=st.selectbox("Captain B",other,index=other.index(initial_captains[1]) if initial_captains[1] in other else 0,key="war_cb_"+wk+ca)
-                pa=st.selectbox("Team A approach",PROFILE_NAMES,index=1,key="war_pa_"+wk)
-                pb=st.selectbox("Team B approach",PROFILE_NAMES,index=1,key="war_pb_"+wk)
+                pa=st.selectbox(f"Team {ca} approach",PROFILE_NAMES,index=1,key="war_pa_"+wk)
+                pb=st.selectbox(f"Team {cb} approach",PROFILE_NAMES,index=1,key="war_pb_"+wk)
                 first=st.radio("Who drafts first?",["A","B"],horizontal=True,key="war_first_"+wk)
-            st.caption(f"{ca} vs {cb} · {pa} / {pb} · Team {first} picks first")
+            st.caption(f"{ca} vs {cb} · {pa} / {pb} · Team {ca if first == 'A' else cb} picks first")
             wa,wb=DEFAULT_STRATEGY_PROFILES[pa],DEFAULT_STRATEGY_PROFILES[pb]
             pk="war_picks_"+wk+repr((ca,cb,first))
             picks=st.session_state.setdefault(pk,[])
@@ -1318,7 +1318,7 @@ with war_room:
                         picks.clear()
                         st.rerun()
             if turn:
-                section_heading(f"Pick {len(picks)+1} of 10 · Team {turn} is on the clock", "Choose a golfer. The recommendations update after each selection.")
+                section_heading(f"Pick {len(picks)+1} of 10 · Team {ca if turn == 'A' else cb} is on the clock", "Choose a golfer. The recommendations update after each selection.")
                 signature=repr((wk,ca,cb,first,picks,pa,pb,h,c))
                 ranking=st.session_state.get("war_rankings")
                 if not ranking or ranking["signature"]!=signature:
