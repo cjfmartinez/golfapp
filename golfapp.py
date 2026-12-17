@@ -1188,19 +1188,23 @@ st.markdown("""
 .inv-swap-heading h2 {font:600 1.55rem/1.2 Georgia,serif;color:#123C2C;margin:.25rem 0;}
 .inv-swap-heading p {font-size:.86rem;color:#354C3D;margin:0;}
 .inv-swap-status {font-size:.8rem;color:#354C3D;background:#EEE9DE;border-radius:5px;padding:.4rem .65rem;min-height:1.35rem;}
-[class*="st-key-pair_swap_card_"] {background:#FFFDF7;border:1px solid #D9CEB7;border-radius:9px;padding:.4rem .45rem;}
-[class*="st-key-pair_swap_card_"] [data-testid="stVerticalBlock"] {gap:.22rem!important;}
+/* Let Streamlit's native bordered container measure its children. Do not
+   paint a second border on the inner flex block or override its layout gap. */
+[class*="st-key-pair_swap_card_"] {box-sizing:border-box;min-width:0;}
+[data-testid="stVerticalBlockBorderWrapper"]:has(> [class*="st-key-pair_swap_card_"]) {background:#FFFDF7;border-radius:9px;}
 .inv-swap-match-label {font-size:.72rem;color:#6D644F;text-align:center;font-weight:600;line-height:1.25;}
 [class*="st-key-pair_swap_card_"] [data-testid="stHorizontalBlock"] {position:relative;align-items:stretch!important;gap:1.25rem!important;flex-wrap:nowrap!important;}
 [class*="st-key-pair_swap_card_"] [data-testid="stHorizontalBlock"]::after {content:"VS";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:.62rem;color:#80642F;pointer-events:none;}
 [class*="st-key-pair_swap_card_"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {min-width:0!important;width:0!important;flex:1 1 0!important;}
-[class*="st-key-pair_swap_panel_"] {border-radius:6px;padding:.45rem .25rem;box-sizing:border-box;height:auto!important;min-height:0!important;}
+[class*="st-key-pair_swap_panel_"] {border-radius:6px;box-sizing:border-box;min-width:0;}
+.inv-swap-team {padding:.45rem .2rem .1rem;}
+[class*="st-key-pair_swap_panel_"] [data-testid="stButton"] {padding:0 .25rem .2rem;box-sizing:border-box;}
 [class*="st-key-pair_swap_panel_"][class*="_green"] {background:#123C2C;color:#FFFDF7;}
 [class*="st-key-pair_swap_panel_"][class*="_gold"] {background:#E4D3A8;color:#123C2C;}
 .inv-swap-team {text-align:center;font-size:.68rem;line-height:1.2;color:#123C2C;}
 [class*="st-key-pair_swap_panel_"][class*="_green"] .inv-swap-team {color:#FFFDF7;}
-.inv-swap-score-footer {display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:.45rem;margin:.3rem 0 .05rem;padding:.3rem .25rem .1rem;border-top:1px solid #E9E2D2;text-align:center;line-height:1.25;color:#123C2C;}
-.inv-swap-score-footer span {font-weight:600;font-size:.83rem;font-variant-numeric:tabular-nums;}
+.inv-swap-score-footer {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:.45rem;box-sizing:border-box;width:100%;min-height:2.1rem;margin:0;padding:.35rem .25rem .45rem;border-top:1px solid #E9E2D2;text-align:center;line-height:1.3;color:#123C2C;}
+.inv-swap-score-footer span {display:block;font-weight:600;font-size:.83rem;font-variant-numeric:tabular-nums;line-height:1.3;}
 .inv-swap-score-footer small {font-size:.60rem;letter-spacing:.06em;color:#80642F;}
 [class*="st-key-pair_swap_player_"] button {display:flex!important;align-items:center!important;justify-content:center!important;min-height:2rem!important;height:auto!important;padding:.22rem .1rem!important;background:transparent!important;border:1px solid transparent!important;border-radius:4px!important;box-shadow:none!important;white-space:normal!important;}
 [class*="st-key-pair_swap_player_"] button p {font-size:.8rem;line-height:1.2;margin:0!important;text-align:center;overflow-wrap:anywhere;}
@@ -1823,13 +1827,13 @@ with simulator:
                 if not editing:
                     st.markdown(f'<div class="inv-matchup inv-team-matchup"><small>MATCH {i}</small><div>{pair_panel(a,name_a,exp_a,"green")}<span>VS</span>{pair_panel(b,name_b,exp_b,"gold")}</div></div>',unsafe_allow_html=True)
                 else:
-                    with st.container(key=f"pair_swap_card_{wk}_{i}",gap="small"):
-                        st.markdown(f'<div class="inv-swap-match-label">MATCH {i}</div>',unsafe_allow_html=True)
+                    with st.container(key=f"pair_swap_card_{wk}_{i}",border=True,gap="small"):
+                        st.html(f'<div class="inv-swap-match-label">MATCH {i}</div>')
                         left,right=st.columns(2,gap="small")
                         for col,si,team,pair,points,color in ((left,0,name_a,a,exp_a,"green"),(right,1,name_b,b,exp_b,"gold")):
                             with col:
                                 with st.container(key=f"pair_swap_panel_{wk}_{i}_{color}",gap="small"):
-                                    st.markdown(f'<div class="inv-swap-team">{escape(team)}</div>',unsafe_allow_html=True)
+                                    st.html(f'<div class="inv-swap-team">{escape(team)}</div>')
                                     for pi,p in enumerate(pair):
                                         target=(i-1,si,pi)
                                         is_selected=editor["selected"]==target
@@ -1854,7 +1858,7 @@ with simulator:
                                                     editor["pairs"]=new_pairs
                                                     editor["selected"]=None
                                                 st.rerun()
-                        st.markdown(f'<div class="inv-swap-score-footer"><span>{exp_a:.1f} pts</span><small>PROJECTED</small><span>{exp_b:.1f} pts</span></div>',unsafe_allow_html=True)
+                        st.html(f'<div class="inv-swap-score-footer"><span>{exp_a:.1f} pts</span><small>PROJECTED</small><span>{exp_b:.1f} pts</span></div>')
             if editing:
                 left,right=st.columns(2,gap="small")
                 if left.button("Undo swap",width="stretch",disabled=not editor["history"],key="pair_swap_undo_"+wk):
