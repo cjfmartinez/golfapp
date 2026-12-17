@@ -745,6 +745,13 @@ def run_full_tournament(handicaps, consistency=None, *, captains=None, teams=Non
 # STREAMLIT UI
 # ---------------------------
 # Scoped responsive header: no global overrides to Streamlit widgets.
+# Keep the welcome reference off the player workspace to preserve mobile space.
+player_workspace = (
+    st.session_state.get("sim_entry") == "players"
+    and st.session_state.get("invitational_active_tab", "Simulator") == "Simulator"
+    and (not st.session_state.get("baseline_scenario") or st.session_state.get("sim_show_setup", False))
+)
+
 st.markdown("""
 <style>
 .block-container { max-width: 1150px; padding-top: 4.5rem; padding-bottom: 4rem; }
@@ -868,12 +875,13 @@ st.markdown("""
 }
 .inv-summary .inv-rules-heading {text-align:center;color:#6D644F;font-size:.72rem;letter-spacing:.11em;font-weight:700;margin:.1rem 0 .55rem;padding:.15rem 0 .45rem;border-bottom:1px solid #D2C8B4;}
 </style>
+""" + ("" if player_workspace else """
 <div class="inv-header inv-masthead">
 <div class="inv-title" role="heading" aria-level="1">INSERTION</div>
 <div class="inv-wordmark">INVITATIONAL</div>
 <div class="inv-location">MESQUITE, NEVADA · 2027</div>
 </div>
-""", unsafe_allow_html=True)
+"""), unsafe_allow_html=True)
 
 CONSISTENCY_LEVELS = {"Very steady": 0.5, "Steady": 0.7,
                       "Balanced": 1.0, "Boom or bust": 1.5, "Highly unpredictable": 2.0}
@@ -898,12 +906,6 @@ def show_team_cards(team_a, team_b, captains=None, handicaps=None):
         cards.append(f'<div class="inv-team {"gold" if idx else ""}"><h4>{escape(title)}</h4><ul>{"".join(members)}</ul></div>')
     st.markdown('<div class="inv-teams">'+"".join(cards)+"</div>",unsafe_allow_html=True)
 
-# Keep the welcome reference off the player workspace to preserve mobile space.
-player_workspace = (
-    st.session_state.get("sim_entry") == "players"
-    and st.session_state.get("invitational_active_tab", "Simulator") == "Simulator"
-    and (not st.session_state.get("baseline_scenario") or st.session_state.get("sim_show_setup", False))
-)
 if not player_workspace:
     st.markdown("""
 <div class="inv-summary" aria-label="Tournament scoring reference">
@@ -1020,14 +1022,14 @@ with simulator:
                 st.session_state["sim_players_locked"]=True
                 st.session_state["sim_entry"]="captains"
                 st.rerun()
+            if st.button("← Back to simulator choices",key="players_back",width="stretch"):
+                st.session_state["sim_entry"]=None
+                st.rerun()
             with st.expander("Player field options"):
                 if st.button("Reset all player ratings",key="players_reset"):
                     st.session_state["roster_confirmed_v3"]={}
                     st.session_state.pop("sim_players_locked",None)
                     st.rerun()
-            if st.button("← Back to simulator choices",key="players_back",width="stretch"):
-                st.session_state["sim_entry"]=None
-                st.rerun()
         else:
             active_idx=edit_idx
             saved=roster[active_idx]
