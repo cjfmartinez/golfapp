@@ -827,7 +827,7 @@ st.markdown("""
 }
 .inv-rules-heading {font-size:.76rem;letter-spacing:.09em;color:#123C2C;font-weight:700;margin:.35rem 0 .45rem;text-align:left;}
 .inv-start-title {text-align:center;margin:.1rem 0 .65rem;}
-.inv-start-title strong {font-family:Georgia,serif;display:block;font-size:1.55rem;color:#123C2C;}
+.inv-start-title strong {font-family:Georgia,serif;display:block;font-size:clamp(1.85rem,5.7vw,2.2rem);line-height:1.15;color:#123C2C;}
 .inv-start-title span {display:block;font-size:.85rem;color:#354C3D;margin-top:.15rem;}
 [class*="st-key-entry_tile_"] {border-radius:9px;background:#E6EBDD;}
 .st-key-entry_tile_captains {background:#123C2C!important;}
@@ -858,7 +858,7 @@ st.markdown("""
 .inv-summary .inv-key .inv-round-points {color:#6D644F;font-size:.8rem;}
 .inv-summary .inv-hole {color:#6D644F;}
 .inv-summary .inv-hole strong {color:#354C3D;}
-.inv-start-title {margin:.6rem 0 .75rem;}
+.inv-start-title {margin:0 0 .45rem;}
 @media(max-width:600px) {
  .inv-header.inv-masthead {padding:.35rem .25rem .35rem;}
  .inv-masthead .inv-rules-heading {margin:.6rem 0 0;padding:.45rem 0 0;}
@@ -938,7 +938,7 @@ def go_to_tab(tab):
     st.session_state["invitational_active_tab"] = tab
 
 if not st.session_state.get("baseline_scenario") and st.session_state.get("sim_entry") is None:
-    st.markdown('<style>[data-testid="stTabs"] > div[role="tablist"], [data-testid="stTabs"] > [data-baseweb="tab-list"] {display:none!important;} [data-testid="stTabs"] [role="tablist"] {display:none!important;}</style>',unsafe_allow_html=True)
+    st.markdown('<style>[data-testid="stTabs"] [role="tablist"], [data-testid="stTabs"] > [data-baseweb="tab-list"] {display:none!important;} [data-testid="stTabs"] [role="tabpanel"] {padding-top:0!important;} [data-testid="stTabs"] [data-baseweb="tab-panel"] {padding-top:0!important;} [data-testid="stTabs"] [role="tabpanel"] > div {padding-top:0!important;} [data-testid="stElementContainer"]:has(.inv-start-title) {margin-top:0!important;} [data-testid="stElementContainer"]:has(style):not(:has(.inv-header)) {display:none!important;}</style>',unsafe_allow_html=True)
     st.session_state["invitational_active_tab"]="Simulator"
 
 simulator, analysis, war_room, balance = st.tabs([
