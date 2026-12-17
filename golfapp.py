@@ -898,7 +898,14 @@ def show_team_cards(team_a, team_b, captains=None, handicaps=None):
         cards.append(f'<div class="inv-team {"gold" if idx else ""}"><h4>{escape(title)}</h4><ul>{"".join(members)}</ul></div>')
     st.markdown('<div class="inv-teams">'+"".join(cards)+"</div>",unsafe_allow_html=True)
 
-st.markdown("""
+# Keep the welcome reference off the player workspace to preserve mobile space.
+player_workspace = (
+    st.session_state.get("sim_entry") == "players"
+    and st.session_state.get("invitational_active_tab", "Simulator") == "Simulator"
+    and (not st.session_state.get("baseline_scenario") or st.session_state.get("sim_show_setup", False))
+)
+if not player_workspace:
+    st.markdown("""
 <div class="inv-summary" aria-label="Tournament scoring reference">
 <div class="inv-rules-heading">TOURNAMENT FORMAT &amp; RULES</div>
 <div class="inv-meta">12 golfers · 2 teams of 6 · 27 holes each</div>
@@ -912,8 +919,8 @@ st.markdown("""
 </div>
 """, unsafe_allow_html=True)
 
-with st.expander("Read full tournament rules", expanded=False):
-    st.markdown("""
+    with st.expander("Read full tournament rules", expanded=False):
+        st.markdown("""
 <div class="inv-rules">
 <table aria-label="Tournament rounds and available points">
 <thead><tr><th style="width:12%">Rd</th><th style="width:36%">Format</th><th style="width:16%">Holes</th><th style="width:18%">Matches</th><th style="width:18%">Points</th></tr></thead>
@@ -928,14 +935,14 @@ with st.expander("Read full tournament rules", expanded=False):
 <p class="inv-draft"><strong>Round 3:</strong> Leading captain chooses who picks first in the singles snake draft.</p>
 </div>
 """, unsafe_allow_html=True)
-    st.markdown(
-        "- Every match plays all nine holes; no bonus for winning an overall match.\n"
-        "- Lower gross strokes win the hole. A 54–54 tournament finish is a tie.\n"
-        "- The simulator assumes the leading captain chooses to pick first; "
-        "a tied leaderboard after Round 2 uses a simulated coin flip.\n"
-        "- Player performance estimates are provisional, not calibrated against actual scorecards.\n"
-        "- Squabbit remains the official tournament scoring app."
-    )
+        st.markdown(
+            "- Every match plays all nine holes; no bonus for winning an overall match.\n"
+            "- Lower gross strokes win the hole. A 54–54 tournament finish is a tie.\n"
+            "- The simulator assumes the leading captain chooses to pick first; "
+            "a tied leaderboard after Round 2 uses a simulated coin flip.\n"
+            "- Player performance estimates are provisional, not calibrated against actual scorecards.\n"
+            "- Squabbit remains the official tournament scoring app."
+        )
 
 def go_to_tab(tab):
     st.session_state["invitational_active_tab"] = tab
