@@ -747,7 +747,7 @@ def run_full_tournament(handicaps, consistency=None, *, captains=None, teams=Non
 # Scoped responsive header: no global overrides to Streamlit widgets.
 # Keep the welcome reference off the player workspace to preserve mobile space.
 player_workspace = (
-    st.session_state.get("sim_entry") == "players"
+    st.session_state.get("sim_entry") in ("players","captains","draft")
     and st.session_state.get("invitational_active_tab", "Simulator") == "Simulator"
     and (not st.session_state.get("baseline_scenario") or st.session_state.get("sim_show_setup", False))
 )
@@ -889,6 +889,17 @@ st.markdown("""
  .st-key-player_roster [class*="st-key-player_tile_"] button strong:not(:first-child) {font-size:1.45rem;margin:.15rem 0 0;}
  .st-key-player_roster [class*="st-key-player_tile_"] button p {line-height:1.16;}
 }
+.inv-captain-card {text-align:center;background:#123C2C;color:#FFFDF7;border:1px solid #BDA46A;border-radius:10px;padding:.8rem .35rem;}
+.inv-captain-card.gold {background:#D5BB83;color:#21372C;}
+.inv-captain-card span,.inv-captain-card small {display:block;font-size:.75rem;}
+.inv-captain-card strong {display:block;font:600 1.6rem Georgia,serif;margin:.3rem 0;}
+.st-key-captain_workspace .inv-section {margin:0 0 .4rem;}
+@media(max-width:600px) {
+ .block-container:has(.st-key-captain_workspace) {padding-top:4rem;}
+ .st-key-captain_workspace [data-testid="stHorizontalBlock"] {flex-wrap:nowrap!important;gap:.5rem!important;}
+ .st-key-captain_workspace [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {flex:1 1 0!important;min-width:0!important;width:0!important;}
+ .st-key-captain_workspace [data-testid="stHorizontalBlock"] button {min-height:5.5rem;}
+}
 </style>
 """ + ("" if player_workspace else """
 <div class="inv-header inv-masthead">
@@ -1008,6 +1019,8 @@ with simulator:
                     if st.button(label,width="stretch",key="sim_entry_"+value):
                         if selected:
                             st.session_state["sim_entry"]=value
+                            st.session_state["sim_captain_origin"]="home" if value=="captains" else "players"
+                            st.session_state.pop("sim_captain_setup",None)
                             st.session_state.pop("sim_entry_highlight",None)
                         else:
                             st.session_state["sim_entry_highlight"]=value
@@ -1036,6 +1049,8 @@ with simulator:
                                     st.rerun()
                 if st.button("Lock in players & choose captains →",type="primary",width="stretch",key="players_continue"):
                     st.session_state["sim_players_locked"]=True
+                    st.session_state["sim_captain_origin"]="players"
+                    st.session_state.pop("sim_captain_setup",None)
                     st.session_state["sim_entry"]="captains"
                     st.rerun()
                 if st.button("← Back to simulator choices",key="players_back",width="stretch"):
@@ -1114,65 +1129,142 @@ with simulator:
                 if st.button("Cancel edit",width="stretch",key=widget_key+"_cancel"):
                     st.session_state.pop("roster_edit_v3",None)
                     st.rerun()
-    if show_setup and entry == "captains":
-        if st.button("← Back to simulator choices",key="captains_back",width="stretch"):
-            st.session_state["sim_entry"]=None
-            st.rerun()
+    if show_setup and entry in ("captains","draft"):
         roster_rows=[roster[i] for i in sorted(roster,key=lambda i:roster[i][1])]
         names=[row[0] for row in roster_rows]
         valid=len(names)==12 and len(set(n.casefold() for n in names))==12 and all(names)
         custom_handicaps={name:h for name,h,_ in roster_rows}
         custom_consistency={name:CONSISTENCY_LEVELS[level] for name,_,level in roster_rows}
-        if st.session_state.get("sim_players_locked"):
-            st.caption("✓ All 12 player ratings locked in for this simulation")
-        else:
-            st.caption("12 golfers ready · Current player ratings")
-        if st.button("Review or edit players",key="captains_review_players",width="stretch"):
-            st.session_state["sim_entry"]="players"
+        field_signature=repr(roster_rows)
+        captain_setup=st.session_state.get("sim_captain_setup")
+        if not captain_setup or captain_setup["field"]!=field_signature:
+            captain_setup=None
+        if entry=="draft" and not captain_setup:
+            st.session_state["sim_entry"]="captains"
             st.rerun()
-        selected_captains = None
-        draft_first = "A"
-        profile_a = profile_b = "Balanced"
-        if valid:
-            section_heading("Choose captains", "Explore a simulated election or choose the captains yourself.")
-            selection = st.radio("How should captains be selected?", ["Simulated election", "Choose captains"], horizontal=True, key="setup_election_v2")
-            if selection == "Choose captains":
-                captain_a = st.selectbox("Team A captain", names, key="setup_captain_a_v4_"+repr(names))
-                captain_b = st.selectbox("Team B captain", [p for p in names if p != captain_a], key="setup_captain_b_v4_"+repr(names)+captain_a)
-                selected_captains = [captain_a, captain_b]
-            with st.expander("Optional · Draft order and captain strategies"):
-                draft_first = st.selectbox("First team-draft pick", ["A", "B"], key="setup_draft_first_v2")
-                profile_a = st.selectbox("Team A strategy", PROFILE_NAMES, index=1, key="setup_profile_a_v2")
-                profile_b = st.selectbox("Team B strategy", PROFILE_NAMES, index=1, key="setup_profile_b_v2")
-                st.caption("Strategy influences roster drafting and the shared scramble/alternate-shot pairing selection. Singles still use expected points.")
+        if entry=="captains":
+            with st.container(key="captain_workspace",gap="small"):
+                section_heading("Choose captains","Elect two captains before drafting the teams.")
+                st.caption("12 golfers ready · "+("Player ratings locked in" if st.session_state.get("sim_players_locked") else "Using current player ratings"))
+                left,right=st.columns(2,gap="small")
+                with left:
+                    if st.button("**Simulate election**  \nLet the model cast 12 ballots.",width="stretch",key="captain_elect",type="primary"):
+                        captains,votes=vote_for_captains(assign_voter_modes(names),custom_handicaps)
+                        st.session_state["sim_captain_setup"]={"field":field_signature,"captains":captains,"votes":votes,"first":random.choice(["A","B"])}
+                        st.session_state.pop("sim_draft_preview",None)
+                        st.session_state["sim_captain_manual"]=False
+                        st.rerun()
+                with right:
+                    if st.button("**Choose captains**  \nSelect two golfers yourself.",width="stretch",key="captain_manual"):
+                        st.session_state["sim_captain_manual"]=True
+                        st.session_state.pop("sim_captain_setup",None)
+                        st.session_state.pop("sim_draft_preview",None)
+                        st.rerun()
+                if st.session_state.get("sim_captain_manual",False):
+                    chosen=st.multiselect("Select exactly two captains",names,default=[],max_selections=2,key="sim_manual_captains_"+field_signature)
+                    if st.button("Confirm captains",type="primary",width="stretch",disabled=len(chosen)!=2,key="sim_confirm_captains"):
+                        st.session_state["sim_captain_setup"]={"field":field_signature,"captains":list(chosen),"votes":None,"first":random.choice(["A","B"])}
+                        st.session_state.pop("sim_draft_preview",None)
+                        st.session_state["sim_captain_manual"]=False
+                        st.rerun()
+                if captain_setup:
+                    selected_captains=captain_setup["captains"]
+                    st.markdown("#### Your captains")
+                    left,right=st.columns(2,gap="small")
+                    for col,idx in ((left,0),(right,1)):
+                        name=selected_captains[idx]
+                        votes=captain_setup["votes"]
+                        detail=f"{custom_handicaps[name]:g} HCP"+(f" · {votes[name]} votes" if votes is not None else "")
+                        col.markdown(f'<div class="inv-captain-card {"gold" if idx else ""}"><span>CAPTAIN</span><strong>{escape(name)}</strong><small>{escape(detail)}</small></div>',unsafe_allow_html=True)
+                    if captain_setup["votes"] is not None:
+                        with st.expander("See election results"):
+                            st.dataframe(pd.DataFrame([{"Golfer":p,"Votes":n} for p,n in sorted(captain_setup["votes"].items(),key=lambda item:-item[1])]),hide_index=True,width="stretch")
+                            st.caption("Each of 12 simulated voters casts two votes using a randomly assigned voting approach. These are not actual ballots.")
+                    if st.button("Lock in captains & draft teams →",type="primary",width="stretch",key="sim_to_draft"):
+                        st.session_state["sim_entry"]="draft"
+                        st.rerun()
+                if st.button("Review or edit players",key="captains_review_players",width="stretch"):
+                    st.session_state["sim_entry"]="players"
+                    st.rerun()
+                if st.button("← Back to "+("player field" if st.session_state.get("sim_captain_origin")=="players" else "simulator choices"),key="captains_back",width="stretch"):
+                    st.session_state["sim_entry"]="players" if st.session_state.get("sim_captain_origin")=="players" else None
+                    st.rerun()
         else:
-            st.error("Player names must be unique and non-empty.")
-        if valid and st.button("Generate tournament", type="primary", width="stretch", key="generate_tournament"):
-            settings = {"handicaps": custom_handicaps.copy(), "consistency": custom_consistency.copy(),
-                        "captains": selected_captains, "draft_first": draft_first,
-                        "profile_a": profile_a, "profile_b": profile_b}
-            with st.spinner("Generating your tournament…"):
-                data = run_full_tournament(settings["handicaps"], settings["consistency"],
-                    captains=selected_captains, draft_first=draft_first,
-                    strategy_a=DEFAULT_STRATEGY_PROFILES[profile_a], strategy_b=DEFAULT_STRATEGY_PROFILES[profile_b])
-            st.session_state["scenario_version"] = st.session_state.get("scenario_version", 0) + 1
-            st.session_state["baseline_scenario"] = {"settings": settings, "data": data}
-            st.session_state["analysis_runs"] = []
-            st.session_state.pop("balance_result", None)
-            st.session_state["sim_show_setup"] = False
-            st.session_state["sim_entry"] = "captains"
-            st.rerun()
+            selected_captains=captain_setup["captains"]
+            name_a,name_b=[f"Team {p}" for p in selected_captains]
+            section_heading("Draft the teams","Two captains. Ten picks. Six golfers on each team.")
+            order_choice=st.radio("Who picks first?",["Coin flip",name_a,name_b],horizontal=True,key="sim_draft_order_"+repr(selected_captains))
+            draft_first=captain_setup["first"] if order_choice=="Coin flip" else ("A" if order_choice==name_a else "B")
+            other="B" if draft_first=="A" else "A"
+            order=[(draft_first,other,other,draft_first)[i%4] for i in range(10)]
+            side_names={"A":name_a,"B":name_b}
+            st.caption(f"{side_names[draft_first]} has the first pick"+(" · Simulated coin flip" if order_choice=="Coin flip" else ""))
+            profile_a=profile_b="Balanced"
+            with st.expander("Optional · Captain strategies"):
+                left,right=st.columns(2)
+                profile_a=left.selectbox(name_a,PROFILE_NAMES,index=1,key="sim_draft_profile_a_"+repr(selected_captains))
+                profile_b=right.selectbox(name_b,PROFILE_NAMES,index=1,key="sim_draft_profile_b_"+repr(selected_captains))
+                st.caption("The model weighs expected points and scoring risk, not actual captain personalities.")
+            mode=st.radio("How should teams be drafted?",["Simulate snake draft","Make the picks yourself"],key="sim_draft_mode")
+            signature=repr((field_signature,selected_captains,draft_first,profile_a,profile_b,mode))
+            preview=st.session_state.get("sim_draft_preview")
+            if not preview or preview["signature"]!=signature:
+                preview={"signature":signature,"picks":[]}
+                st.session_state["sim_draft_preview"]=preview
+            picks=preview["picks"]
+            if mode=="Simulate snake draft" and not picks:
+                if st.button("Simulate team draft →",type="primary",width="stretch",key="sim_run_draft"):
+                    teams,_=snake_team_draft(selected_captains,custom_handicaps,first=draft_first,
+                        consistency=custom_consistency,strategy_a=DEFAULT_STRATEGY_PROFILES[profile_a],strategy_b=DEFAULT_STRATEGY_PROFILES[profile_b])
+                    positions={"A":1,"B":1}
+                    for side in order:
+                        picks.append(teams[0 if side=="A" else 1][positions[side]])
+                        positions[side]+=1
+                    st.rerun()
+            drafted={"A":[selected_captains[0]],"B":[selected_captains[1]]}
+            for side,pick in zip(order,picks):
+                drafted[side].append(pick)
+            show_team_cards(drafted["A"],drafted["B"],selected_captains,custom_handicaps)
+            if mode=="Make the picks yourself" and len(picks)<10:
+                turn=order[len(picks)]
+                remaining=[p for p in names if p not in selected_captains and p not in picks]
+                section_heading(f"Pick {len(picks)+1} of 10 · {side_names[turn]}","Choose the next golfer.")
+                choice=st.selectbox("Available golfers",remaining,key="sim_pick_"+signature+repr(picks))
+                if st.button(f"Draft {choice}",type="primary",width="stretch",key="sim_make_pick"):
+                    picks.append(choice)
+                    st.rerun()
+            if picks:
+                with st.expander("View draft order & picks"):
+                    st.dataframe(pd.DataFrame([{"Pick":i+1,"Captain":side_names[side],"Golfer":picks[i] if i<len(picks) else "—"} for i,side in enumerate(order)]),hide_index=True,width="stretch")
+                    if st.button("Reset draft",key="sim_reset_draft"):
+                        picks.clear()
+                        st.rerun()
+                    if mode=="Make the picks yourself" and st.button("Undo last pick",key="sim_undo_draft"):
+                        picks.pop()
+                        st.rerun()
+            if len(picks)==10:
+                st.success("Draft complete · All 12 golfers assigned.")
+                if valid and st.button("Generate tournament →",type="primary",width="stretch",key="generate_tournament"):
+                    settings={"handicaps":custom_handicaps.copy(),"consistency":custom_consistency.copy(),
+                        "captains":list(selected_captains),"draft_first":draft_first,"profile_a":profile_a,"profile_b":profile_b}
+                    with st.spinner("Simulating partnerships, matchups and scores…"):
+                        data=run_full_tournament(settings["handicaps"],settings["consistency"],
+                            captains=selected_captains,teams=[drafted["A"],drafted["B"]],draft_first=draft_first,
+                            strategy_a=DEFAULT_STRATEGY_PROFILES[profile_a],strategy_b=DEFAULT_STRATEGY_PROFILES[profile_b])
+                    st.session_state["scenario_version"]=st.session_state.get("scenario_version",0)+1
+                    st.session_state["baseline_scenario"]={"settings":settings,"data":data}
+                    st.session_state["analysis_runs"]=[]
+                    st.session_state.pop("balance_result",None)
+                    st.session_state["sim_show_setup"]=False
+                    st.session_state["sim_entry"]="captains"
+                    st.rerun()
+            if st.button("← Back to captain selection",width="stretch",key="sim_draft_back"):
+                st.session_state["sim_entry"]="captains"
+                st.rerun()
     baseline = st.session_state.get("baseline_scenario")
-    if baseline:
+    if baseline and not show_setup:
         data = baseline["data"]
-        if show_setup and entry == "captains" and (custom_handicaps != baseline["settings"]["handicaps"] or
-            custom_consistency != baseline["settings"]["consistency"] or
-            selected_captains != baseline["settings"]["captains"] or
-            draft_first != baseline["settings"]["draft_first"] or
-            profile_a != baseline["settings"]["profile_a"] or
-            profile_b != baseline["settings"]["profile_b"]):
-            st.info("Inputs have changed. Generate a new tournament to replace the saved baseline.")
-        section_heading("Step 3 · Tournament results", "Review your teams, scores and matchups.")
+        section_heading("Tournament results", "Review your teams, scores and matchups.")
         a, b, w = st.columns(3)
         name_a, name_b = [f"Team {p}" for p in data["captains"]]
         a.metric(name_a, f"{data['final'][0]:g}")
