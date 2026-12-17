@@ -331,49 +331,90 @@ def snake_team_draft(captains, handicaps, first="A", consistency=None,
     return [teams["A"], teams["B"]], pool
 
 
-def draft_pick_commentary(sequence, order, captains, handicaps, consistency, profiles, simulated=True):
-    """Describe actual picks and available alternatives without inventing lookahead."""
+def draft_pick_commentary(sequence, order, captains, handicaps, consistency, profiles, simulated=True, seed=None):
+    """Varied clubhouse commentary grounded in the available field and actual picks."""
     pool=[p for p in handicaps if p not in captains]
     ratings={}
     for p in pool:
         stats=[matchup_statistics((p,),(q,),handicaps,"singles",consistency) for q in handicaps if q!=p]
         ratings[p]=tuple(sum(v[k] for v in stats)/len(stats) for k in ("win_prob","exp_margin","variance"))
     names=dict(zip(("A","B"),captains))
+    rng=random.Random(repr((seed,sequence,order,captains,profiles,simulated)))
+    used=set()
+    def line(*options):
+        fresh=[x for x in options if x not in used]
+        chosen=rng.choice(fresh or options)
+        used.add(chosen)
+        return chosen
     notes=[]
     for i,(side,pick) in enumerate(zip(order,sequence)):
         captain=names[side]
         rival=names["B" if side=="A" else "A"]
         profile=profiles[0 if side=="A" else 1]
+        previous=sequence[i-1] if i else None
         if len(pool)==1:
-            notes.append(f"{captain} gets {pick}, the last golfer on the board. No scouting genius required here. The teams are set; now the excuses have to wait until the course.")
+            notes.append(line(
+                f"{captain} gets {pick}, the last golfer standing. No scouting genius required. Save the excuses for the course.",
+                f"And {pick} rounds out Team {captain}. Not exactly a bidding war, but the last pick still has points to win.",
+                f"{pick} goes to {captain}. The draft board is empty and the excuses are already in midseason form.",
+                f"With the final pick, {captain} gets {pick}. Everybody has a team. Nobody has a good alibi."))
             pool.remove(pick)
             continue
         if i==0:
-            intro=f"{captain} opens the draft with {pick}."
+            intro=line(f"{captain} comes out swinging with {pick}.",f"First off the board: {pick}, courtesy of {captain}.",f"{captain} sets the tone by grabbing {pick}.")
         elif order[i-1]==side:
-            intro=f"{captain} is straight back on the clock. After grabbing {sequence[i-1]}, he adds {pick} before {rival} gets another look."
+            intro=line(f"{captain} doubles up: {previous}, then {pick}.",
+                f"Still on the clock, {captain} adds {pick} to the haul.",
+                f"{rival} has to sit and watch {captain} grab {pick} too.",
+                f"{captain} follows {previous} with {pick}. Two picks, no intermission.")
         else:
-            intro=f"After {rival} takes {sequence[i-1]}, {captain} answers with {pick}."
+            intro=line(f"After {rival} takes {previous}, {captain} answers with {pick}.",
+                f"{previous} is gone. {captain} counters with {pick}.",
+                f"{captain} fires back at {rival} with {pick}.",
+                f"The board turns over and {captain} grabs {pick}.",
+                f"{rival} got {previous}; {captain} gets {pick}.")
         low=min(handicaps[p] for p in pool)
         lowest=[p for p in pool if handicaps[p]==low]
+        spread=(consistency or {}).get(pick,1.0)
         if not simulated:
-            reason="That's your call, not the computer's. Let's see whether it ages well."
+            reason=line("That's your call, not the computer's. Let's see whether it ages well.",
+                "A human made this decision. Keep that in mind when the complaints start.",
+                "No algorithm to blame for this one. Enjoy the responsibility.")
         elif pick in lowest:
-            reason=("That's the lowest handicap left — the best golfer by handicap, for anyone still doing the math. " if len(lowest)==1 else "That's one of the lowest handicaps still available. ")
-            if profile=="Conservative":
-                reason+="The captain's strategy also favors steadier scoring. Free points are not on the shopping list."
-            elif profile=="Aggressive":
-                reason+="The strategy favors grabbing scoring upside. Why leave that on the board for the other guy?"
+            if len(lowest)==1:
+                reason=line("Lowest handicap left means best golfer on paper. Yes, that's how handicaps work.",
+                    "The best remaining handicap is off the board. Apparently someone did the homework.",
+                    "The lowest handicap available. Not a bad time to remember that lower is better.",
+                    "That's the best golfer left by handicap. No need to get a calculator out.")
             else:
-                reason+="The model likes the mix of scoring strength and risk. Not much reason to overthink it."
+                reason=line("One of the best handicaps still available. The model ranks players by scoring and risk.",
+                    "Plenty of golfers at that handicap; the model likes this one's scoring profile.",
+                    "He's taking one of the lowest handicaps left. Not much of a mystery, is it?")
+            if spread>=1.5:
+                reason+=" "+line("Could be fireworks. Could be a crime scene on the scorecard.",
+                    "The scoring can get wild, so don't start counting points yet.")
+            elif spread<=.7:
+                reason+=" "+line("A steady hand wouldn't hurt around here.","Less drama on the scorecard. Allegedly.")
+            elif profile=="Conservative":
+                reason+=" "+line("His strategy isn't looking for unnecessary drama.","Steady points beat a highlight reel in this playbook.")
+            elif profile=="Aggressive":
+                reason+=" "+line("He's here for points, not participation trophies.","This strategy likes scoring upside more than playing it safe.")
         else:
             alternative=max(lowest,key=lambda p:ratings[p][1])
             if ratings[pick][2]<ratings[alternative][2] and ratings[pick][1]<ratings[alternative][1]:
-                reason=f"He passes on {alternative}, a lower handicap, for a player with a steadier projected scoring spread. Apparently fewer disasters are worth something."
+                reason=line(f"He leaves lower-handicap {alternative} available for a steadier projected matchup. Less chaos, fewer apologies.",
+                    f"{alternative} has the better handicap, but {pick} offers a tighter projected scoring margin. Someone values their blood pressure.",
+                    f"A little less expected scoring strength than {alternative}, but also less matchup volatility. Boring can be beautiful.")
             elif ratings[pick][1]>ratings[alternative][1]:
-                reason=f"He passes on lower-handicap {alternative}. The scoring model actually expects {pick} to win more hole points across the field. Handicaps aren't the whole story."
+                reason=line(f"Lower-handicap {alternative} is still there, but the model expects more hole points from {pick}. Read that twice if necessary.",
+                    f"The handicap says {alternative}; the scoring model likes {pick} for points. That's why we don't just sort a list.",
+                    f"{pick} projects to earn more points across the field than {alternative}, despite the higher handicap. Go figure.")
             else:
-                reason=f"He leaves lower-handicap {alternative} on the board. His {profile.lower()} strategy rates {pick}'s overall combination of scoring and risk more highly. Bold call; save the receipts."
+                reason=line(f"He passes on lower-handicap {alternative}. The {profile.lower()} strategy prefers {pick}'s mix of scoring and risk. Save the receipts.",
+                    f"{alternative} has the better handicap, but the model ranks {pick} higher on this captain's strategy. Bold call.",
+                    f"Interesting one: {alternative} stays on the board. {pick} gets the nod on the overall scoring-and-risk rating.")
+        if simulated and i in (2,4,6,8) and i+1<len(sequence) and order[i+1]!=side and len(reason.split())<19:
+            reason+=" "+line(f"Over to {rival}.",f"{rival} is back on the clock.",f"Your move, {rival}.")
         notes.append(intro+" "+reason)
         pool.remove(pick)
     return notes
@@ -1071,7 +1112,7 @@ st.markdown("""
 .inv-draft-reveal.gold .inv-draft-outline-fill {stroke:#123C2C;}
 .inv-draft-clock {display:inline-block;margin-top:.65rem;padding:.2rem .6rem;border-radius:4px;background:rgba(255,255,255,.10);font-size:.73rem;letter-spacing:.08em;font-weight:700;font-variant-numeric:tabular-nums;color:#F7F3E9;}
 .inv-draft-reveal.gold .inv-draft-clock {background:rgba(18,60,44,.09);color:#123C2C;}
-@keyframes inv-draft-drain {from {stroke-dasharray:var(--clock-from) 100;} to {stroke-dasharray:var(--clock-to) 100;}}
+@keyframes inv-draft-drain {from {stroke-dashoffset:var(--clock-from);} to {stroke-dashoffset:var(--clock-to);}}
 @media(prefers-reduced-motion:reduce) {.inv-draft-outline-fill {animation:none;}}
 .inv-draft-commentary {background:#FFFDF7;border:1px solid #D9CEB7;border-radius:9px;padding:.7rem .8rem;margin:.5rem 0;}
 .inv-draft-commentary small {display:block;color:#80642F;font-weight:700;letter-spacing:.06em;font-size:.72rem;margin-bottom:.3rem;}
@@ -1484,12 +1525,14 @@ with simulator:
                         for side,pick in zip(order,pick_list):
                             result[side].append(pick)
                         return result
+                    if len(picks)==10 and "commentary_seed" not in flow:
+                        flow["commentary_seed"]=random.SystemRandom().randrange(2**32)
                     def start_draft_reveal():
                         flow["reveal"]={"index":0,"playing":True,"deadline":None,"remaining":7.0}
                     if flow.get("reveal") and len(picks)==10:
                         section_heading("The Invitational draft","Ten picks. Two captains. Plenty to argue about.")
-                        commentary=draft_pick_commentary(picks,order,selected_captains,custom_handicaps,custom_consistency,flow["profiles"],mode=="Simulate snake draft")
-                        @st.fragment(run_every=1)
+                        commentary=draft_pick_commentary(picks,order,selected_captains,custom_handicaps,custom_consistency,flow["profiles"],mode=="Simulate snake draft",seed=flow["commentary_seed"])
+                        @st.fragment(run_every=0.2)
                         def draft_reveal():
                             reveal=flow["reveal"]
                             duration=7.0
@@ -1512,8 +1555,9 @@ with simulator:
                                     reveal["remaining"]=max(0.0,min(duration,reveal["deadline"]-now))
                             remaining=max(0.0,min(duration,reveal["remaining"]))
                             percent=100*remaining/duration
-                            next_percent=100*max(0.0,remaining-1)/duration if reveal["playing"] else percent
-                            tick_seconds=min(1.0,remaining) if reveal["playing"] else 0.0
+                            tick_seconds=min(.2,remaining) if reveal["playing"] else 0.0
+                            offset=100-percent
+                            next_offset=min(100.0,offset+100*tick_seconds/duration)
                             seconds=int(-(-remaining//1))
                             pick=picks[i]
                             side=order[i]
@@ -1521,7 +1565,7 @@ with simulator:
                             color="gold" if side=="B" else "green"
                             clock_label=("DRAFT COMPLETE" if i==9 and remaining==0 else
                                          f"{'NEXT PICK' if i<9 else 'DRAFT COMPLETE IN'} · {seconds}s" if reveal["playing"] else f"PAUSED · {seconds}s")
-                            outline=f'<svg class="inv-draft-outline" viewBox="0 0 360 140" preserveAspectRatio="none" aria-hidden="true"><path class="inv-draft-outline-track" d="M180 3 H346 Q357 3 357 14 V126 Q357 137 346 137 H14 Q3 137 3 126 V14 Q3 3 14 3 Z" pathLength="100"/><path class="inv-draft-outline-fill" d="M180 3 H346 Q357 3 357 14 V126 Q357 137 346 137 H14 Q3 137 3 126 V14 Q3 3 14 3 Z" pathLength="100" style="--clock-from:{percent:.3f};--clock-to:{next_percent:.3f};--clock-duration:{tick_seconds:.3f}s;stroke-dasharray:{percent:.3f} 100"/></svg>'
+                            outline=f'<svg class="inv-draft-outline" viewBox="0 0 360 140" preserveAspectRatio="none" aria-hidden="true"><path class="inv-draft-outline-track" d="M180 3 H346 Q357 3 357 14 V126 Q357 137 346 137 H14 Q3 137 3 126 V14 Q3 3 14 3 Z" pathLength="100"/><path class="inv-draft-outline-fill" d="M180 3 H346 Q357 3 357 14 V126 Q357 137 346 137 H14 Q3 137 3 126 V14 Q3 3 14 3 Z" pathLength="100" stroke-dasharray="100 100" stroke-dashoffset="{offset:.3f}" style="--clock-from:{offset:.3f};--clock-to:{next_offset:.3f};--clock-duration:{tick_seconds:.3f}s"/></svg>'
                             st.markdown(f'<div class="inv-draft-reveal {color}">{outline}<div class="inv-draft-reveal-content"><small>PICK {i+1} OF 10 · {escape(side_names[side])}</small><strong>{escape(pick)}</strong><span>{custom_handicaps[pick]:g} HCP · {escape(side_names[side])} selects</span><div class="inv-draft-clock">{clock_label}</div></div></div><div class="inv-draft-commentary"><small>CLUBHOUSE COMMENTARY</small><p>{escape(commentary[i])}</p></div>',unsafe_allow_html=True)
                             st.progress((i+1)/10)
                             def toggle_draft_clock():
@@ -1600,7 +1644,7 @@ with simulator:
                         drafted=current_teams(picks)
                         show_team_cards(drafted["A"],drafted["B"],selected_captains,custom_handicaps)
                         with st.expander("View draft order & picks"):
-                            notes=draft_pick_commentary(picks,order,selected_captains,custom_handicaps,custom_consistency,flow["profiles"],mode=="Simulate snake draft")
+                            notes=draft_pick_commentary(picks,order,selected_captains,custom_handicaps,custom_consistency,flow["profiles"],mode=="Simulate snake draft",seed=flow["commentary_seed"])
                             for i,(side,pick) in enumerate(zip(order,picks),1):
                                 st.markdown(f"**{i}. {side_names[side]}** — {pick} · {custom_handicaps[pick]:g} HCP")
                                 st.write(notes[i-1])
@@ -1623,11 +1667,13 @@ with simulator:
                             st.rerun()
                         if st.button("Reset draft",width="stretch",key="sim_reset_draft"):
                             picks.clear()
+                            flow.pop("commentary_seed",None)
                             flow.pop("choice",None)
                             st.rerun()
                     if not flow.get("reveal") and st.button("← Change drafting method",width="stretch",key="draft_execution_back"):
                         flow["mode"]=None
                         picks.clear()
+                        flow.pop("commentary_seed",None)
                         flow.pop("choice",None)
                         st.rerun()
 
