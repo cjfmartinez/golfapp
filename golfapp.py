@@ -546,7 +546,7 @@ def play_locked_matchups(matchups, handicaps, match_type, consistency=None):
 def solve_round_pairings(
     team_a, team_b, handicaps, match_type="scramble", initiative="A",
     score_diff=0, profile_a=None, profile_b=None, strategy=None,
-    decision_debug=None, consistency=None, strategy_b=None
+    decision_debug=None, consistency=None, strategy_b=None, select_only=False
 ):
     """Sequential maximin selection with best-response counters.
 
@@ -614,6 +614,8 @@ def solve_round_pairings(
                 "B_chosen": " & ".join(chosen["B"])
             }
     validate_team_matchups(team_a, team_b, matchups, 2)
+    if select_only:
+        return matchups, None, None, None
     total_a, total_b, all_hole_scores = play_locked_matchups(matchups, handicaps, match_type, consistency)
     return matchups, total_a, total_b, all_hole_scores
 
@@ -709,6 +711,20 @@ def run_full_tournament(handicaps, consistency=None, *, captains=None, teams=Non
                        *tournament_points_from_hole_scorecard(m["hole_scorecard"]))
                       for m in r3_holes]
 
+    return assemble_tournament(captains, team_a, team_b,
+        (r1_matchups, r1_pts_a, r1_pts_b, r1_holes),
+        (r1_matchups, r2_pts_a, r2_pts_b, r2_holes),
+        (r3_results, r3_pts_a, r3_pts_b, r3_matchups, r3_holes),
+        first_picker, decision_debug_r1)
+
+
+def assemble_tournament(captains, team_a, team_b, r1, r2, r3, first_picker, decision_debug_r1):
+    """Combine completed rounds without replaying any previously scored holes."""
+    r1_matchups, r1_pts_a, r1_pts_b, r1_holes = r1
+    _, r2_pts_a, r2_pts_b, r2_holes = r2
+    r3_results, r3_pts_a, r3_pts_b, r3_matchups, r3_holes = r3
+    curr_a, curr_b = r1_pts_a+r2_pts_a, r1_pts_b+r2_pts_b
+    leader = result_for_scores(curr_a,curr_b)
     validate_team_matchups(team_a, team_b, r1_matchups, 2)
     r2_matchups = [(m["pair_a"], m["pair_b"]) for m in r2_holes]
     validate_team_matchups(team_a, team_b, r2_matchups, 2)
@@ -741,13 +757,23 @@ def run_full_tournament(handicaps, consistency=None, *, captains=None, teams=Non
         
     }
 
+def finish_saved_singles(settings, teams, r1, r2, matches, first_picker, debug=None):
+    """Score only singles and preserve the two locked team rounds."""
+    ta,tb=teams
+    fixtures=[((a,), (b,)) for a,b in matches]
+    validate_team_matchups(ta,tb,fixtures,1)
+    pa,pb,holes=play_locked_matchups(fixtures,settings["handicaps"],"singles",settings["consistency"])
+    results=[(m["pair_a"][0],m["pair_b"][0],*tournament_points_from_hole_scorecard(m["hole_scorecard"])) for m in holes]
+    return assemble_tournament(settings["captains"],ta,tb,r1,r2,(results,pa,pb,matches,holes),first_picker,debug or {})
+
+
 # ---------------------------
 # STREAMLIT UI
 # ---------------------------
 # Scoped responsive header: no global overrides to Streamlit widgets.
 # Keep the welcome reference off the player workspace to preserve mobile space.
 player_workspace = (
-    st.session_state.get("sim_entry") in ("players","captains","draft")
+    st.session_state.get("sim_entry") in ("players","captains","draft","pairings","singles")
     and st.session_state.get("invitational_active_tab", "Simulator") == "Simulator"
     and (not st.session_state.get("baseline_scenario") or st.session_state.get("sim_show_setup", False))
 )
@@ -914,8 +940,18 @@ st.markdown("""
  .st-key-captain_workspace:has([class*="st-key-captain_tile_"]) .inv-section {padding:.45rem .7rem;margin:0;}
  .st-key-captain_workspace [class*="st-key-captain_tile_"] button {min-height:5.8rem;padding:.3rem .15rem;}
 }
+.inv-matchup {background:#FFFDF7;border:1px solid #D9CEB7;border-radius:9px;padding:.45rem .6rem;text-align:center;margin:.15rem 0;}
+.inv-matchup small {display:block;color:#6D644F;font-size:.73rem;}
+.inv-matchup > div {display:grid;grid-template-columns:1fr auto 1fr;gap:.4rem;align-items:center;margin:.3rem 0;}
+.inv-matchup > div strong {color:#123C2C;font-size:.9rem;overflow-wrap:anywhere;}
+.inv-matchup > div span {color:#80642F;font-size:.7rem;}
+.inv-live-score {display:grid;grid-template-columns:1fr 1fr;gap:.5rem;}
+.inv-live-score > div {background:#123C2C;color:#FFFDF7;text-align:center;border-radius:9px;padding:.65rem .25rem;}
+.inv-live-score > div:last-child {background:#D5BB83;color:#123C2C;}
+.inv-live-score strong {display:block;font:600 2rem Georgia,serif;}
+.inv-live-score small {display:block;font-size:.8rem;}
 </style>
-""" + ("" if player_workspace else """
+""" + ("" if player_workspace or st.session_state.get("baseline_scenario") else """
 <div class="inv-header inv-masthead">
 <div class="inv-title" role="heading" aria-level="1">INSERTION</div>
 <div class="inv-wordmark">INVITATIONAL</div>
@@ -946,7 +982,7 @@ def show_team_cards(team_a, team_b, captains=None, handicaps=None):
         cards.append(f'<div class="inv-team {"gold" if idx else ""}"><h4>{escape(title)}</h4><ul>{"".join(members)}</ul></div>')
     st.markdown('<div class="inv-teams">'+"".join(cards)+"</div>",unsafe_allow_html=True)
 
-if not player_workspace:
+if not player_workspace and not st.session_state.get("baseline_scenario"):
     st.markdown("""
 <div class="inv-summary" aria-label="Tournament scoring reference">
 <div class="inv-rules-heading">TOURNAMENT FORMAT &amp; RULES</div>
@@ -1008,8 +1044,7 @@ with simulator:
     for i,(name,hcp,style) in list(roster.items()):
         roster[i]=(name,int(round(hcp)),LEGACY_SCORING_STYLES.get(style,style))
     if existing and not show_setup:
-        st.success("Tournament generated! Your results are ready below.")
-        if st.button("Edit players or captains", key="sim_edit_setup", width="stretch"):
+        if st.button("← New tournament setup", key="sim_edit_setup", width="stretch"):
             st.session_state["sim_show_setup"] = True
             st.session_state["sim_entry"] = None
             st.rerun()
@@ -1292,23 +1327,156 @@ with simulator:
                         st.rerun()
             if len(picks)==10:
                 st.success("Draft complete · All 12 golfers assigned.")
-                if valid and st.button("Generate tournament →",type="primary",width="stretch",key="generate_tournament"):
+                if valid and st.button("Review team-round matchups →",type="primary",width="stretch",key="generate_tournament"):
                     settings={"handicaps":custom_handicaps.copy(),"consistency":custom_consistency.copy(),
                         "captains":list(selected_captains),"draft_first":draft_first,"profile_a":profile_a,"profile_b":profile_b}
-                    with st.spinner("Simulating partnerships, matchups and scores…"):
-                        data=run_full_tournament(settings["handicaps"],settings["consistency"],
-                            captains=selected_captains,teams=[drafted["A"],drafted["B"]],draft_first=draft_first,
-                            strategy_a=DEFAULT_STRATEGY_PROFILES[profile_a],strategy_b=DEFAULT_STRATEGY_PROFILES[profile_b])
-                    st.session_state["scenario_version"]=st.session_state.get("scenario_version",0)+1
-                    st.session_state["baseline_scenario"]={"settings":settings,"data":data}
-                    st.session_state["analysis_runs"]=[]
-                    st.session_state.pop("balance_result",None)
-                    st.session_state["sim_show_setup"]=False
-                    st.session_state["sim_entry"]="captains"
+                    debug={}
+                    with st.spinner("Selecting partnerships and opponents…"):
+                        proposed,_,_,_=solve_round_pairings(drafted["A"],drafted["B"],custom_handicaps,
+                            consistency=custom_consistency,strategy=DEFAULT_STRATEGY_PROFILES[profile_a],
+                            strategy_b=DEFAULT_STRATEGY_PROFILES[profile_b],decision_debug=debug,select_only=True)
+                    st.session_state["sim_round_work"]={"settings":settings,"teams":[list(drafted["A"]),list(drafted["B"])],"pairs":proposed,"debug":debug,"id":st.session_state.get("sim_work_id",0)+1}
+                    st.session_state["sim_work_id"]=st.session_state["sim_round_work"]["id"]
+                    st.session_state["sim_entry"]="pairings"
                     st.rerun()
             if st.button("← Back to captain selection",width="stretch",key="sim_draft_back"):
                 st.session_state["sim_entry"]="captains"
                 st.rerun()
+    if show_setup and entry in ("pairings","singles"):
+        work=st.session_state.get("sim_round_work")
+        if not work:
+            st.session_state["sim_entry"]="draft"
+            st.rerun()
+        settings=work["settings"]
+        h,c=settings["handicaps"],settings["consistency"]
+        ta,tb=work["teams"]
+        ca,cb=settings["captains"]
+        name_a,name_b=f"Team {ca}",f"Team {cb}"
+        sides={"A":name_a,"B":name_b}
+        wk=str(work["id"])
+        if entry=="pairings":
+            section_heading("Rounds 1 & 2 · Team matchups","Review or adjust the three matchups before any scores are simulated. Partners and opponents stay locked for both rounds.")
+            with st.expander("Review drafted teams"):
+                show_team_cards(ta,tb,settings["captains"],h)
+            mode=st.radio("Matchup selection",["Captain recommendations","Edit matchups"],horizontal=True,key="sim_pair_mode_"+wk)
+            pairs=work["pairs"]
+            if mode=="Edit matchups":
+                pairs=[]
+                available_a,available_b=list(ta),list(tb)
+                for i in range(3):
+                    st.markdown(f"**Matchup {i+1}**")
+                    left,right=st.columns(2)
+                    with left:
+                        a1=st.selectbox(name_a+" · Player 1",available_a,key="pair_a1_"+wk+str(i)+repr(available_a))
+                        pool=[p for p in available_a if p!=a1]
+                        a2=st.selectbox(name_a+" · Player 2",pool,key="pair_a2_"+wk+str(i)+repr(pool))
+                    with right:
+                        b1=st.selectbox(name_b+" · Player 1",available_b,key="pair_b1_"+wk+str(i)+repr(available_b))
+                        pool=[p for p in available_b if p!=b1]
+                        b2=st.selectbox(name_b+" · Player 2",pool,key="pair_b2_"+wk+str(i)+repr(pool))
+                    pairs.append(((a1,a2),(b1,b2)))
+                    available_a=[p for p in available_a if p not in (a1,a2)]
+                    available_b=[p for p in available_b if p not in (b1,b2)]
+            for i,(a,b) in enumerate(pairs,1):
+                st.markdown(f'<div class="inv-matchup"><small>MATCH {i}</small><div><strong>{escape(" & ".join(a))}</strong><span>VS</span><strong>{escape(" & ".join(b))}</strong></div></div>',unsafe_allow_html=True)
+            if mode=="Captain recommendations":
+                with st.expander("Why these matchups?"):
+                    st.caption("The first captain chooses a pair that protects against the toughest projected response. The opponent chooses its best response. The initiator alternates, and both team rounds are considered.")
+                    debug=work["debug"].get("first_match")
+                    if debug:
+                        st.dataframe(format_debug_df(pd.DataFrame(debug["A_candidates_top3"])),hide_index=True,width="stretch")
+                        st.dataframe(format_debug_df(pd.DataFrame(debug["B_best_response_top3"])),hide_index=True,width="stretch")
+            if st.button("Play scramble & alternate shot →",type="primary",width="stretch",key="sim_play_team_rounds"):
+                validate_team_matchups(ta,tb,pairs,2)
+                with st.spinner("Playing the first 18 holes…"):
+                    a,b,holes=play_locked_matchups(pairs,h,"scramble",c)
+                    work["r1"]=(pairs,a,b,holes)
+                    a,b,holes=play_locked_matchups(pairs,h,"alt",c)
+                    work["r2"]=(pairs,a,b,holes)
+                work["leader"]=result_for_scores(work["r1"][1]+work["r2"][1],work["r1"][2]+work["r2"][2])
+                work["tie_first"]=random.choice(["A","B"])
+                work["played_pairs"]=pairs
+                st.session_state["sim_entry"]="singles"
+                st.rerun()
+            if st.button("← Back to team draft",width="stretch",key="sim_pair_back"):
+                st.session_state["sim_entry"]="draft"
+                st.rerun()
+        else:
+            r1,r2=work["r1"],work["r2"]
+            score_a,score_b=r1[1]+r2[1],r1[2]+r2[2]
+            leader=work["leader"]
+            section_heading("Round 3 · Singles decision","The first two rounds are locked. Choose how the final 54 points are contested.")
+            st.markdown(f'<div class="inv-live-score"><div><small>{escape(name_a)}</small><strong>{score_a:g}</strong><small>Needs {54.5-score_a:g} to win</small></div><div><small>{escape(name_b)}</small><strong>{score_b:g}</strong><small>Needs {54.5-score_b:g} to win</small></div></div>',unsafe_allow_html=True)
+            st.caption("Tied after 18 holes · Coin flip determines first pick." if leader=="TIE" else f"{sides[leader]} leads and chooses who picks first.")
+            with st.expander("Review the first two rounds"):
+                st.dataframe(pd.DataFrame([{"Round":"Scramble",name_a:r1[1],name_b:r1[2]},{"Round":"Alternate shot",name_a:r2[1],name_b:r2[2]}]),hide_index=True,width="stretch")
+                for title,round_data in (("Scramble",r1),("Alternate shot",r2)):
+                    st.markdown(f"**{title}**")
+                    for match in round_data[3]:
+                        pa,pb=tournament_points_from_hole_scorecard(match["hole_scorecard"])
+                        st.write(f"{' & '.join(match['pair_a'])} vs {' & '.join(match['pair_b'])} · {pa:g}–{pb:g}")
+            first=work["tie_first"] if leader=="TIE" else st.radio("Who should pick first?",[leader,"B" if leader=="A" else "A"],format_func=lambda side:sides[side],horizontal=True,key="sim_singles_first_"+wk)
+            if leader=="TIE":
+                st.caption(f"{sides[first]} won the simulated coin flip.")
+            other="B" if first=="A" else "A"
+            order=[(first,other,other,first)[i%4] for i in range(6)]
+            recommended=snake_draft_singles_matchups(ta,tb,h,first,c)
+            options=["Captain recommendations","Edit head-to-head picks"]
+            if work.get("previous_matches"):
+                options.insert(0,"Keep previous matchups")
+            mode=st.radio("Singles draft",options,key="sim_singles_mode_"+wk)
+            matches=recommended if mode=="Captain recommendations" else list(work.get("previous_matches",recommended))
+            if mode=="Edit head-to-head picks":
+                matches=[]
+                aa,bb=list(ta),list(tb)
+                for i,side in enumerate(order):
+                    st.markdown(f"**Pick {i+1} · {sides[side]}**")
+                    left,right=st.columns(2)
+                    rec_a,rec_b=recommended[i]
+                    a=left.selectbox(name_a,aa,index=aa.index(rec_a) if rec_a in aa else 0,key="sing_a_"+wk+first+str(i)+repr(aa))
+                    b=right.selectbox(name_b,bb,index=bb.index(rec_b) if rec_b in bb else 0,key="sing_b_"+wk+first+str(i)+repr(bb))
+                    matches.append((a,b))
+                    aa.remove(a)
+                    bb.remove(b)
+            rows=[]
+            aa,bb=list(ta),list(tb)
+            for i,((a,b),side) in enumerate(zip(matches,order),1):
+                stats=matchup_statistics((a,),(b,),h,"singles",c)
+                rows.append({"Pick":i,"Selecting captain":sides[side],name_a:a,name_b:b,"Expected "+name_a:(9+stats["exp_margin"])/2})
+                st.markdown(f'<div class="inv-matchup"><small>PICK {i} · {escape(sides[side])}</small><div><strong>{escape(a)}</strong><span>VS</span><strong>{escape(b)}</strong></div><small>{escape(name_a)} projected {(9+stats["exp_margin"])/2:.1f} / 9 points</small></div>',unsafe_allow_html=True)
+                aa.remove(a)
+                bb.remove(b)
+            with st.expander("Explore draft order & captain logic"):
+                st.dataframe(pd.DataFrame(rows).round(2),hide_index=True,width="stretch")
+                st.caption("The recommended snake draft chooses the complete available head-to-head with the largest immediate expected point margin for the captain on the clock. It does not optimize the entire remaining draft.")
+                aa,bb=list(ta),list(tb)
+                for i,((a,b),side) in enumerate(zip(recommended,order),1):
+                    margin=matchup_statistics((a,),(b,),h,"singles",c)["exp_margin"]
+                    own=(9+(margin if side=="A" else -margin))/2
+                    st.write(f"Pick {i} · {sides[side]}: {a} vs {b} — {own:.1f}/9 expected points for the selecting team.")
+            odds=outcome_odds([((a,),(b,),"singles") for a,b in matches],h,c,score_a,score_b)
+            st.markdown("#### Projected tournament outcome")
+            left,mid,right=st.columns(3)
+            left.metric(name_a,f"{100*odds['a_win']:.1f}%")
+            mid.metric("Tie",f"{100*odds['tie']:.1f}%")
+            right.metric(name_b,f"{100*odds['b_win']:.1f}%")
+            st.caption("Model probabilities conditional on these matchups and the locked score, not guarantees.")
+            if existing:
+                st.caption("Completing singles replaces the saved baseline and resets its saved comparison runs.")
+            if st.button("Play singles & finish tournament →",type="primary",width="stretch",key="sim_finish_singles"):
+                with st.spinner("Playing the final nine holes…"):
+                    data=finish_saved_singles(settings,(ta,tb),r1,r2,matches,first,work.get("debug"))
+                st.session_state["scenario_version"]=st.session_state.get("scenario_version",0)+1
+                st.session_state["baseline_scenario"]={"settings":settings,"data":data}
+                st.session_state["analysis_runs"]=[]
+                st.session_state.pop("balance_result",None)
+                st.session_state["sim_show_setup"]=False
+                st.session_state["sim_entry"]="captains"
+                st.rerun()
+            if not work.get("from_results"):
+                if st.button("← Change team matchups (replays Rounds 1 & 2)",width="stretch",key="sim_singles_back"):
+                    st.session_state["sim_entry"]="pairings"
+                    st.rerun()
     baseline = st.session_state.get("baseline_scenario")
     if baseline and not show_setup:
         data = baseline["data"]
@@ -1319,6 +1487,17 @@ with simulator:
         b.metric(name_b, f"{data['final'][1]:g}")
         winner_name = {"Team A": name_a, "Team B": name_b}.get(data["winner"], data["winner"])
         w.metric("Result", winner_name)
+        if st.button("Revisit Round 3 · Change singles matchups →",type="primary",width="stretch",key="sim_revisit_singles"):
+            next_id=st.session_state.get("sim_work_id",0)+1
+            st.session_state["sim_work_id"]=next_id
+            st.session_state["sim_round_work"]={"id":next_id,"settings":copy.deepcopy(baseline["settings"]),
+                "teams":[list(data["team_a"]),list(data["team_b"])],"r1":copy.deepcopy(data["r1"]),"r2":copy.deepcopy(data["r2"]),
+                "leader":data["round2_leader"],"tie_first":data["round3_first_picker"],
+                "previous_matches":list(data["r3"][3]),"debug":data.get("decision_debug",{}).get("r1",{}),"from_results":True}
+            st.session_state["sim_round_work"]["settings"]["captains"]=list(data["captains"])
+            st.session_state["sim_show_setup"]=True
+            st.session_state["sim_entry"]="singles"
+            st.rerun()
         show_team_cards(data["team_a"], data["team_b"], data["captains"], baseline["settings"]["handicaps"])
         rows = []
         for key, title, holes in (("r1", "Scramble", data["r1"][3]),
