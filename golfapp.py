@@ -1421,18 +1421,18 @@ with simulator:
                         else:
                             if strongest(first,p):
                                 if i==0:
-                                    lead=f"{captain} comes out swinging, putting {p_name} together for Rounds 1 and 2. That's his lowest-handicap pairing. Now {rival} has a decision to make: burn his best remaining players here or send out a weaker pair and hope they don't get absolutely cooked."
+                                    lead=f"{captain} comes out swinging, putting {p_name} together for Rounds 1 and 2. That's his lowest-handicap pairing — meaning his two best golfers, for those of you who think a 30 handicap is a compliment. Now {rival} has a decision to make: burn his best remaining players here or send out a weaker pair and hope they don't get absolutely cooked."
                                 else:
-                                    lead=f"{captain} isn't getting cute here. He sends out {p_name}, his lowest-handicap duo still available. Let's see if {rival} has an answer."
+                                    lead=f"{captain} isn't getting cute here. He sends out {p_name}, his two best golfers still available. Yes, lower handicaps are better. Keep up. Let's see if {rival} has an answer."
                             else:
                                 if i==0:
-                                    lead=f"{captain} goes with {p_name} instead of just throwing his two lowest handicaps together. A little faith in this partnership to survive whatever {rival} throws at it. Bold move — especially with two rounds on the line."
+                                    lead=f"{captain} goes with {p_name} instead of just throwing his two best golfers (by handicap) together. A little faith in this partnership to survive whatever {rival} throws at it. Bold move — especially with two rounds on the line."
                                 else:
-                                    lead=f"{captain} goes with {p_name}. Not the obvious lowest-handicap pairing, but the simulator likes their chances against a tough opponent. Time to see whether that's clever or just asking for trouble."
+                                    lead=f"{captain} goes with {p_name}. Not the obvious pairing of his two best remaining golfers, but the simulator likes their chances against a tough opponent. Time to see whether that's clever or just asking for trouble."
                             if strongest(second,q):
-                                response=f"{rival} isn't taking the bait. He answers with {q_name}, his lowest-handicap pair available. Apparently nobody is interested in giving away free points."
+                                response=f"{rival} isn't taking the bait. He answers with {q_name}, his two best golfers still available. Apparently nobody is interested in giving away free points."
                             else:
-                                response=f"{rival} answers with {q_name} instead of spending his lowest-handicap duo here. The simulator likes this counter. If it works, great. If not, good luck explaining that one at lunch."
+                                response=f"{rival} answers with {q_name} instead of spending his two best remaining golfers here. The simulator likes this counter. If it works, great. If not, good luck explaining that one at lunch."
                             st.write(lead+" "+response)
                         scr=matchup_statistics(p,q,h,"scramble",c)
                         alt=matchup_statistics(p,q,h,"alt",c)
