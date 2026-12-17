@@ -825,6 +825,25 @@ st.markdown("""
  [class*="st-key-player_tile_"] button p {font-size:.86rem;}
  [class*="st-key-player_tile_"] [data-testid="stCaptionContainer"] p {font-size:.7rem;}
 }
+.inv-rules-heading {font-size:.76rem;letter-spacing:.09em;color:#123C2C;font-weight:700;margin:.35rem 0 .45rem;text-align:left;}
+.inv-start-title {text-align:center;margin:.1rem 0 .65rem;}
+.inv-start-title strong {font-family:Georgia,serif;display:block;font-size:1.55rem;color:#123C2C;}
+.inv-start-title span {display:block;font-size:.85rem;color:#354C3D;margin-top:.15rem;}
+[class*="st-key-entry_tile_"] {border-radius:9px;background:#E6EBDD;}
+.st-key-entry_tile_captains {background:#123C2C!important;}
+.inv-entry-copy {min-height:6rem;display:flex;flex-direction:column;gap:.35rem;}
+.inv-entry-copy strong {font-size:1.03rem;line-height:1.25;color:#123C2C;}
+.inv-entry-copy span {font-size:.82rem;line-height:1.35;color:#354C3D;}
+.st-key-entry_tile_captains .inv-entry-copy strong {color:#FFFDF7;}
+.st-key-entry_tile_captains .inv-entry-copy span {color:#F7F3E9;}
+.st-key-entry_tile_captains button {background:#DEC58C!important;color:#123C2C!important;border-color:#DEC58C!important;}
+[class*="st-key-entry_tile_"] button {min-height:2.65rem;padding:.35rem .25rem;}
+@media(max-width:600px) {
+ [data-testid="stHorizontalBlock"]:has([class*="st-key-entry_tile_"]) {flex-wrap:nowrap!important;gap:.5rem!important;}
+ [data-testid="stHorizontalBlock"]:has([class*="st-key-entry_tile_"]) > [data-testid="stColumn"] {flex:1 1 0!important;min-width:0!important;width:0!important;}
+ [class*="st-key-entry_tile_"] button p {font-size:.78rem;}
+ .inv-entry-copy {min-height:6.2rem;}
+}
 </style>
 <div class="inv-header">
 <div class="inv-title" role="heading" aria-level="1">INSERTION</div>
@@ -858,6 +877,7 @@ def show_team_cards(team_a, team_b, captains=None, handicaps=None):
     st.markdown('<div class="inv-teams">'+"".join(cards)+"</div>",unsafe_allow_html=True)
 
 st.markdown("""
+<div class="inv-rules-heading">TOURNAMENT FORMAT &amp; RULES</div>
 <div class="inv-summary">
 <div class="inv-meta">12 golfers · 2 teams of 6 · 27 holes each</div>
 <div class="inv-key">
@@ -870,7 +890,7 @@ st.markdown("""
 </div>
 """, unsafe_allow_html=True)
 
-with st.expander("Tournament rules & scoring", expanded=False):
+with st.expander("Read full tournament rules", expanded=False):
     st.markdown("""
 <div class="inv-rules">
 <table aria-label="Tournament rounds and available points">
@@ -898,6 +918,10 @@ with st.expander("Tournament rules & scoring", expanded=False):
 def go_to_tab(tab):
     st.session_state["invitational_active_tab"] = tab
 
+if not st.session_state.get("baseline_scenario") and st.session_state.get("sim_entry") is None:
+    st.markdown('<style>[data-testid="stTabs"] > div[role="tablist"], [data-testid="stTabs"] > [data-baseweb="tab-list"] {display:none!important;} [data-testid="stTabs"] [role="tablist"] {display:none!important;}</style>',unsafe_allow_html=True)
+    st.session_state["invitational_active_tab"]="Simulator"
+
 simulator, analysis, war_room, balance = st.tabs([
     "Simulator", "Teams", "War Room", "Balance"],
     key="invitational_active_tab", on_change="rerun")
@@ -924,16 +948,19 @@ with simulator:
             st.session_state.pop("roster_edit_v3",None)
             st.rerun()
     if show_setup and entry is None:
-        section_heading("Want to see how it could play out?", "Explore possible teams, matchups and outcomes before we tee off.")
-        if st.button("Start with captains →",type="primary",width="stretch",key="sim_entry_captains"):
-            st.session_state["sim_entry"]="captains"
-            st.rerun()
-        st.caption("Choose captains or simulate an election using the current player ratings.")
-        if st.button("Fine-tune the players →",width="stretch",key="sim_entry_players"):
-            st.session_state["sim_entry"]="players"
-            st.rerun()
-        st.caption("Adjust the player ratings and scoring styles before simulating.")
-        st.info("Explore possibilities, not predetermined teams. At the Invitational, golfers vote for captains, captains draft teams and choose matchups, and the competition is decided on the course.")
+        st.markdown('<div class="inv-start-title"><strong>Let’s get started.</strong><span>Choose how you want to explore.</span></div>',unsafe_allow_html=True)
+        left,right=st.columns(2,gap="small")
+        for col,value,title,description,button_text in (
+            (left,"captains","Start with captains","Choose captains or simulate an election.","Choose captains →"),
+            (right,"players","Fine-tune players","Adjust handicaps and scoring styles.","View players →")
+        ):
+            with col:
+                with st.container(border=True,key="entry_tile_"+value):
+                    st.markdown(f'<div class="inv-entry-copy"><strong>{escape(title)}</strong><span>{escape(description)}</span></div>',unsafe_allow_html=True)
+                    if st.button(button_text,type="primary" if value=="captains" else "secondary",width="stretch",key="sim_entry_"+value):
+                        st.session_state["sim_entry"]=value
+                        st.rerun()
+        st.caption("Explore possible outcomes. Actual captains are elected, teams are drafted, and the tournament is decided on the course.")
     if show_setup and entry == "players":
         edit_idx=st.session_state.get("roster_edit_v3")
         if edit_idx not in roster:
