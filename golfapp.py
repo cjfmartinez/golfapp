@@ -1415,16 +1415,16 @@ with simulator:
                     for match in round_data[3]:
                         pa,pb=tournament_points_from_hole_scorecard(match["hole_scorecard"])
                         st.write(f"{' & '.join(match['pair_a'])} vs {' & '.join(match['pair_b'])} · {pa:g}–{pb:g}")
-            first=work["tie_first"] if leader=="TIE" else st.radio("Who should pick first?",[leader,"B" if leader=="A" else "A"],format_func=lambda side:sides[side],horizontal=True,key="sim_singles_first_"+wk)
+            first=work["tie_first"] if leader=="TIE" else st.radio("Who should pick first?",[leader,"B" if leader=="A" else "A"],index=1 if work.get("previous_first") and work["previous_first"]!=leader else 0,format_func=lambda side:sides[side],horizontal=True,key="sim_singles_first_"+wk)
             if leader=="TIE":
                 st.caption(f"{sides[first]} won the simulated coin flip.")
             other="B" if first=="A" else "A"
             order=[(first,other,other,first)[i%4] for i in range(6)]
             recommended=snake_draft_singles_matchups(ta,tb,h,first,c)
             options=["Captain recommendations","Edit head-to-head picks"]
-            if work.get("previous_matches"):
+            if work.get("previous_matches") and first==work.get("previous_first"):
                 options.insert(0,"Keep previous matchups")
-            mode=st.radio("Singles draft",options,key="sim_singles_mode_"+wk)
+            mode=st.radio("Singles draft",options,key="sim_singles_mode_"+wk+first)
             matches=recommended if mode=="Captain recommendations" else list(work.get("previous_matches",recommended))
             if mode=="Edit head-to-head picks":
                 matches=[]
@@ -1493,7 +1493,7 @@ with simulator:
             st.session_state["sim_round_work"]={"id":next_id,"settings":copy.deepcopy(baseline["settings"]),
                 "teams":[list(data["team_a"]),list(data["team_b"])],"r1":copy.deepcopy(data["r1"]),"r2":copy.deepcopy(data["r2"]),
                 "leader":data["round2_leader"],"tie_first":data["round3_first_picker"],
-                "previous_matches":list(data["r3"][3]),"debug":data.get("decision_debug",{}).get("r1",{}),"from_results":True}
+                "previous_matches":list(data["r3"][3]),"previous_first":data["round3_first_picker"],"debug":data.get("decision_debug",{}).get("r1",{}),"from_results":True}
             st.session_state["sim_round_work"]["settings"]["captains"]=list(data["captains"])
             st.session_state["sim_show_setup"]=True
             st.session_state["sim_entry"]="singles"
