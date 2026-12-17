@@ -874,6 +874,19 @@ st.markdown("""
  .inv-masthead .inv-rules-heading {margin:.6rem 0 0;padding:.45rem 0 0;}
 }
 .inv-summary .inv-rules-heading {text-align:center;color:#6D644F;font-size:.72rem;letter-spacing:.11em;font-weight:700;margin:.1rem 0 .55rem;padding:.15rem 0 .45rem;border-bottom:1px solid #D2C8B4;}
+/* Compact roster workspace: preserve toolbar clearance and touch targets. */
+.inv-player-heading {padding:.45rem .7rem;margin:0;}
+.inv-player-heading strong {font-size:1rem;line-height:1.25;}
+.inv-player-heading span {font-size:.78rem;line-height:1.25;}
+.st-key-player_roster, .st-key-player_roster [data-testid="stVerticalBlock"] {gap:.45rem;}
+.st-key-player_roster [data-testid="stButton"] button {min-height:2.5rem;}
+@media(max-width:600px) {
+ .block-container:has(.st-key-player_roster) {padding-top:3.9rem;}
+ .st-key-player_roster [class*="st-key-player_tile_"] button {min-height:8rem;padding:.35rem .15rem;}
+ .st-key-player_roster [class*="st-key-player_tile_"] button strong:first-child {width:2rem;height:2rem;font-size:1rem;margin-bottom:.15rem;}
+ .st-key-player_roster [class*="st-key-player_tile_"] button strong:not(:first-child) {font-size:1.45rem;margin:.15rem 0 0;}
+ .st-key-player_roster [class*="st-key-player_tile_"] button p {line-height:1.16;}
+}
 </style>
 """ + ("" if player_workspace else """
 <div class="inv-header inv-masthead">
@@ -1001,30 +1014,31 @@ with simulator:
     if show_setup and entry == "players":
         edit_idx=st.session_state.get("roster_edit_v3")
         if edit_idx not in roster:
-            section_heading("The Invitational field", "12 golfers · Ranked by handicap · Tap a player to edit.")
-            ordered=sorted(roster,key=lambda i:roster[i][1])
-            for start in range(0,len(ordered),3):
-                cols=st.columns(3,gap="small")
-                for col,i in zip(cols,ordered[start:start+3]):
-                    name,hcp,style=roster[i]
-                    changed=roster[i]!=(defaults[i][0],defaults[i][1],DEFAULT_SCORING_STYLES.get(defaults[i][0],"Balanced"))
-                    with col:
-                        initials="".join(part[0].upper() for part in name.split()[:2])
-                        # Escape Markdown punctuation in editable names.
-                        safe_name="".join("\\"+ch if ch in "\\`*_{}[]()#+-.!|~" else ch for ch in name)
-                        label=f"**{initials}**  \n{safe_name}  \n**{hcp}**  \nHCP  \n{style}"+(" ✓" if changed else "")
-                        with st.container(key=f"player_tile_{i}"+("_edited" if changed else "")):
-                            if st.button(label,width="stretch",key=f"player_open_{i}"):
-                                st.session_state["roster_edit_v3"]=i
-                                st.session_state["roster_revision_v3"]=st.session_state.get("roster_revision_v3",0)+1
-                                st.rerun()
-            if st.button("Lock in players & choose captains →",type="primary",width="stretch",key="players_continue"):
-                st.session_state["sim_players_locked"]=True
-                st.session_state["sim_entry"]="captains"
-                st.rerun()
-            if st.button("← Back to simulator choices",key="players_back",width="stretch"):
-                st.session_state["sim_entry"]=None
-                st.rerun()
+            with st.container(key="player_roster",gap="small"):
+                st.markdown('<div class="inv-section inv-player-heading"><strong>The Invitational field</strong><span>12 golfers · Ranked by handicap · Tap to edit</span></div>',unsafe_allow_html=True)
+                ordered=sorted(roster,key=lambda i:roster[i][1])
+                for start in range(0,len(ordered),3):
+                    cols=st.columns(3,gap="small")
+                    for col,i in zip(cols,ordered[start:start+3]):
+                        name,hcp,style=roster[i]
+                        changed=roster[i]!=(defaults[i][0],defaults[i][1],DEFAULT_SCORING_STYLES.get(defaults[i][0],"Balanced"))
+                        with col:
+                            initials="".join(part[0].upper() for part in name.split()[:2])
+                            # Escape Markdown punctuation in editable names.
+                            safe_name="".join("\\"+ch if ch in "\\`*_{}[]()#+-.!|~" else ch for ch in name)
+                            label=f"**{initials}**  \n{safe_name}  \n**{hcp}**  \nHCP  \n{style}"+(" ✓" if changed else "")
+                            with st.container(key=f"player_tile_{i}"+("_edited" if changed else "")):
+                                if st.button(label,width="stretch",key=f"player_open_{i}"):
+                                    st.session_state["roster_edit_v3"]=i
+                                    st.session_state["roster_revision_v3"]=st.session_state.get("roster_revision_v3",0)+1
+                                    st.rerun()
+                if st.button("Lock in players & choose captains →",type="primary",width="stretch",key="players_continue"):
+                    st.session_state["sim_players_locked"]=True
+                    st.session_state["sim_entry"]="captains"
+                    st.rerun()
+                if st.button("← Back to simulator choices",key="players_back",width="stretch"):
+                    st.session_state["sim_entry"]=None
+                    st.rerun()
             with st.expander("Player field options"):
                 if st.button("Reset all player ratings",key="players_reset"):
                     st.session_state["roster_confirmed_v3"]={}
