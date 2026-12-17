@@ -1532,7 +1532,7 @@ with simulator:
                     if flow.get("reveal") and len(picks)==10:
                         section_heading("The Invitational draft","Ten picks. Two captains. Plenty to argue about.")
                         commentary=draft_pick_commentary(picks,order,selected_captains,custom_handicaps,custom_consistency,flow["profiles"],mode=="Simulate snake draft",seed=flow["commentary_seed"])
-                        @st.fragment(run_every=0.2)
+                        @st.fragment(run_every=0.1)
                         def draft_reveal():
                             reveal=flow["reveal"]
                             duration=7.0
@@ -1555,7 +1555,7 @@ with simulator:
                                     reveal["remaining"]=max(0.0,min(duration,reveal["deadline"]-now))
                             remaining=max(0.0,min(duration,reveal["remaining"]))
                             percent=100*remaining/duration
-                            tick_seconds=min(.2,remaining) if reveal["playing"] else 0.0
+                            tick_seconds=min(.1,remaining) if reveal["playing"] else 0.0
                             offset=100-percent
                             next_offset=min(100.0,offset+100*tick_seconds/duration)
                             seconds=int(-(-remaining//1))
