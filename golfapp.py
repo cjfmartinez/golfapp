@@ -1183,6 +1183,26 @@ st.markdown("""
 .inv-draft-commentary {background:#FFFDF7;border:1px solid #D9CEB7;border-radius:9px;padding:.7rem .8rem;margin:.5rem 0;}
 .inv-draft-commentary small {display:block;color:#80642F;font-weight:700;letter-spacing:.06em;font-size:.72rem;margin-bottom:.3rem;}
 .inv-draft-commentary p {color:#21372C;font-size:.9rem;line-height:1.45;margin:0;}
+[class*="st-key-pair_swap_card_"] {background:#FFFDF7;border:1px solid #D9CEB7;border-radius:9px;padding:.45rem;}
+.inv-swap-match-label {font-size:.72rem;color:#80642F;text-align:center;font-weight:600;letter-spacing:.05em;}
+.inv-swap-vs {font-size:.72rem;color:#80642F;text-align:center;display:flex;align-items:center;justify-content:center;min-height:7.5rem;}
+[class*="st-key-pair_swap_panel_"] {border-radius:6px;padding:.35rem .3rem;}
+[class*="st-key-pair_swap_panel_"][class*="_green"] {background:#123C2C;color:#FFFDF7;}
+[class*="st-key-pair_swap_panel_"][class*="_gold"] {background:#E4D3A8;color:#123C2C;}
+.inv-swap-team,.inv-swap-projection {text-align:center;font-size:.7rem;line-height:1.2;color:inherit;}
+[class*="st-key-pair_swap_panel_"][class*="_green"] .inv-swap-team,[class*="st-key-pair_swap_panel_"][class*="_green"] .inv-swap-projection {color:#FFFDF7;}
+[class*="st-key-pair_swap_player_"] button {background:rgba(255,255,255,.10)!important;border:1px solid rgba(255,255,255,.24)!important;min-height:2.5rem!important;padding:.2rem .1rem!important;color:inherit!important;}
+[class*="st-key-pair_swap_player_"] button p {font-size:.79rem;line-height:1.25;color:inherit!important;}
+[class*="st-key-pair_swap_panel_"][class*="_green"] button {color:#FFFDF7!important;}
+[class*="st-key-pair_swap_panel_"][class*="_gold"] button {color:#123C2C!important;border-color:rgba(18,60,44,.20)!important;}
+[class*="st-key-pair_swap_player_"][class*="_selected"] button {outline:2px solid #BDA46A;outline-offset:0;background:#FFFDF7!important;color:#123C2C!important;}
+[class*="st-key-pair_swap_panel_"] [class*="st-key-pair_swap_player_"][class*="_selected"] button {color:#123C2C!important;}
+[class*="st-key-pair_swap_player_"][class*="_candidate"] button {border:1px dashed #BDA46A!important;}
+@media(max-width:600px) {
+ [class*="st-key-pair_swap_card_"] [data-testid="stHorizontalBlock"] {flex-wrap:nowrap!important;gap:.2rem!important;}
+ [class*="st-key-pair_swap_card_"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {min-width:0!important;width:0!important;flex:1 1 0!important;}
+ [class*="st-key-pair_swap_card_"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(2) {flex:0 0 1.2rem!important;}
+}
 </style>
 """ + ("" if player_workspace or st.session_state.get("baseline_scenario") else """
 <div class="inv-header inv-masthead">
@@ -1757,25 +1777,29 @@ with simulator:
             section_heading("Rounds 1 & 2 · Team matchups","Review or adjust the three matchups before any scores are simulated. Partners and opponents stay locked for both rounds.")
             with st.expander("Review drafted teams"):
                 show_team_cards(ta,tb,settings["captains"],h)
-            mode=st.radio("Matchup selection",["Captain recommendations","Edit matchups"],horizontal=True,key="sim_pair_mode_"+wk)
-            pairs=work["pairs"]
-            if mode=="Edit matchups":
-                pairs=[]
-                available_a,available_b=list(ta),list(tb)
-                for i in range(3):
-                    st.markdown(f"**Matchup {i+1}**")
-                    left,right=st.columns(2)
-                    with left:
-                        a1=st.selectbox(name_a+" · Player 1",available_a,key="pair_a1_"+wk+str(i)+repr(available_a))
-                        pool=[p for p in available_a if p!=a1]
-                        a2=st.selectbox(name_a+" · Player 2",pool,key="pair_a2_"+wk+str(i)+repr(pool))
-                    with right:
-                        b1=st.selectbox(name_b+" · Player 1",available_b,key="pair_b1_"+wk+str(i)+repr(available_b))
-                        pool=[p for p in available_b if p!=b1]
-                        b2=st.selectbox(name_b+" · Player 2",pool,key="pair_b2_"+wk+str(i)+repr(pool))
-                    pairs.append(((a1,a2),(b1,b2)))
-                    available_a=[p for p in available_a if p not in (a1,a2)]
-                    available_b=[p for p in available_b if p not in (b1,b2)]
+            # Keep the recommended fixtures intact and edit a separate copy.
+            # Each side is always a permutation of its original six golfers.
+            recommended_pairs=[(tuple(a),tuple(b)) for a,b in work["pairs"]]
+            editor=work.setdefault("team_pair_editor",{"pairs":list(recommended_pairs),"active":False,"selected":None,"history":[]})
+            pairs=editor["pairs"]
+            mode="Captain recommendations" if pairs==recommended_pairs else "Edit matchups"
+            editing=editor["active"]
+            if not editing:
+                left,right=st.columns(2,gap="small")
+                if left.button("Captain recommendations",type="primary" if mode=="Captain recommendations" else "secondary",width="stretch",key="pair_recommend_"+wk):
+                    editor.update({"pairs":list(recommended_pairs),"selected":None,"history":[],"active":False})
+                    st.rerun()
+                if right.button("Edit matchups",width="stretch",key="pair_edit_"+wk):
+                    editor["active"]=True
+                    st.rerun()
+            else:
+                st.caption("Tap any golfer, then tap a golfer on the same team in another matchup to swap them. Both opponents stay put.")
+                selected=editor["selected"]
+                if selected is not None:
+                    mi,si,pi=selected
+                    st.info(f"Selected: {pairs[mi][si][pi]} · Choose a teammate to swap.")
+                else:
+                    st.caption("All 12 golfers stay assigned. Projected points update after each swap.")
             for i,(a,b) in enumerate(pairs,1):
                 scr=matchup_statistics(a,b,h,"scramble",c)
                 alt=matchup_statistics(a,b,h,"alt",c)
@@ -1785,9 +1809,57 @@ with simulator:
                     names_html=" &amp; ".join(escape(p) for p in pair)
                     hcp_html=" · ".join(f"{h[p]:g} HCP" for p in pair)
                     return f'<div class="inv-pair-side {color}"><small>{escape(team)}</small><strong>{names_html}</strong><small>{hcp_html}</small><small>{points:.1f} projected pts</small></div>'
-                st.markdown(f'<div class="inv-matchup inv-team-matchup"><small>MATCH {i}</small><div>{pair_panel(a,name_a,exp_a,"green")}<span>VS</span>{pair_panel(b,name_b,exp_b,"gold")}</div></div>',unsafe_allow_html=True)
+                if not editing:
+                    st.markdown(f'<div class="inv-matchup inv-team-matchup"><small>MATCH {i}</small><div>{pair_panel(a,name_a,exp_a,"green")}<span>VS</span>{pair_panel(b,name_b,exp_b,"gold")}</div></div>',unsafe_allow_html=True)
+                else:
+                    with st.container(key=f"pair_swap_card_{wk}_{i}",gap="small"):
+                        st.markdown(f'<div class="inv-swap-match-label">MATCH {i}</div>',unsafe_allow_html=True)
+                        left,vs,right=st.columns([1,.15,1],gap="small")
+                        with vs:
+                            st.markdown('<div class="inv-swap-vs">VS</div>',unsafe_allow_html=True)
+                        for col,si,team,pair,points,color in ((left,0,name_a,a,exp_a,"green"),(right,1,name_b,b,exp_b,"gold")):
+                            with col:
+                                with st.container(key=f"pair_swap_panel_{wk}_{i}_{color}",gap="small"):
+                                    st.markdown(f'<div class="inv-swap-team">{escape(team)}</div>',unsafe_allow_html=True)
+                                    for pi,p in enumerate(pair):
+                                        target=(i-1,si,pi)
+                                        is_selected=editor["selected"]==target
+                                        is_candidate=editor["selected"] is not None and editor["selected"][1]==si and editor["selected"][0]!=i-1
+                                        style="selected" if is_selected else "candidate" if is_candidate else "normal"
+                                        safe_name="".join("\\"+ch if ch in "\\`*_{}[]()#+-.!|~" else ch for ch in p)
+                                        label=f"**{safe_name}**  \n{h[p]:g} HCP"+(" · ✓" if is_selected else "")
+                                        with st.container(key=f"pair_swap_player_{wk}_{i}_{si}_{pi}_{style}"):
+                                            if st.button(label,width="stretch",key=f"pair_swap_{wk}_{i}_{si}_{pi}"):
+                                                previous=editor["selected"]
+                                                if previous==target:
+                                                    editor["selected"]=None
+                                                elif previous is None or previous[1]!=si or previous[0]==i-1:
+                                                    editor["selected"]=target
+                                                else:
+                                                    x,y,z=previous
+                                                    updated=[[list(aa),list(bb)] for aa,bb in pairs]
+                                                    updated[x][y][z],updated[i-1][si][pi]=updated[i-1][si][pi],updated[x][y][z]
+                                                    new_pairs=[(tuple(aa),tuple(bb)) for aa,bb in updated]
+                                                    validate_team_matchups(ta,tb,new_pairs,2)
+                                                    editor["history"].append(list(pairs))
+                                                    editor["pairs"]=new_pairs
+                                                    editor["selected"]=None
+                                                st.rerun()
+                                    st.markdown(f'<div class="inv-swap-projection">{points:.1f} projected pts</div>',unsafe_allow_html=True)
+            if editing:
+                left,right=st.columns(2,gap="small")
+                if left.button("Undo swap",width="stretch",disabled=not editor["history"],key="pair_swap_undo_"+wk):
+                    editor["pairs"]=editor["history"].pop()
+                    editor["selected"]=None
+                    st.rerun()
+                if right.button("Reset matchups",width="stretch",disabled=pairs==recommended_pairs and editor["selected"] is None,key="pair_swap_reset_"+wk):
+                    editor.update({"pairs":list(recommended_pairs),"selected":None,"history":[]})
+                    st.rerun()
+                if st.button("Done editing",type="primary",width="stretch",key="pair_swap_done_"+wk):
+                    editor.update({"active":False,"selected":None})
+                    st.rerun()
             st.caption("Projected points are for both rounds combined (18 available per matchup).")
-            if mode=="Captain recommendations":
+            if mode=="Captain recommendations" and not editing:
                 with st.expander("Why these matchups?"):
                     st.caption("A little clubhouse commentary on the simulated picks.")
                     remaining={"A":list(ta),"B":list(tb)}
@@ -1847,7 +1919,7 @@ with simulator:
                     if debug and st.checkbox("Show underlying decision math",key="sim_pair_math_"+wk):
                         st.dataframe(format_debug_df(pd.DataFrame(debug["A_candidates_top3"])),hide_index=True,width="stretch")
                         st.dataframe(format_debug_df(pd.DataFrame(debug["B_best_response_top3"])),hide_index=True,width="stretch")
-            if st.button("Play scramble & alternate shot →",type="primary",width="stretch",key="sim_play_team_rounds"):
+            if not editing and st.button("Play scramble & alternate shot →",type="primary",width="stretch",key="sim_play_team_rounds"):
                 validate_team_matchups(ta,tb,pairs,2)
                 with st.spinner("Playing the first 18 holes…"):
                     a,b,holes=play_locked_matchups(pairs,h,"scramble",c)
