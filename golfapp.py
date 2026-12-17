@@ -1061,6 +1061,18 @@ st.markdown("""
 }
 .inv-draft-reveal.gold {background:#D5BB83;color:#123C2C;}
 .inv-draft-reveal.gold small,.inv-draft-reveal.gold span {color:#21372C;}
+.inv-draft-reveal {position:relative;isolation:isolate;border:0;padding:1rem .65rem .85rem;}
+.inv-draft-reveal-content {position:relative;z-index:1;}
+.inv-draft-outline {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible;}
+.inv-draft-outline path {fill:none;stroke-width:3;vector-effect:non-scaling-stroke;stroke-linecap:butt;}
+.inv-draft-outline-track {stroke:rgba(222,197,140,.22);}
+.inv-draft-outline-fill {stroke:#DEC58C;animation:inv-draft-drain var(--clock-duration) linear forwards;}
+.inv-draft-reveal.gold .inv-draft-outline-track {stroke:rgba(18,60,44,.18);}
+.inv-draft-reveal.gold .inv-draft-outline-fill {stroke:#123C2C;}
+.inv-draft-clock {display:inline-block;margin-top:.65rem;padding:.2rem .6rem;border-radius:4px;background:rgba(255,255,255,.10);font-size:.73rem;letter-spacing:.08em;font-weight:700;font-variant-numeric:tabular-nums;color:#F7F3E9;}
+.inv-draft-reveal.gold .inv-draft-clock {background:rgba(18,60,44,.09);color:#123C2C;}
+@keyframes inv-draft-drain {from {stroke-dasharray:var(--clock-from) 100;} to {stroke-dasharray:var(--clock-to) 100;}}
+@media(prefers-reduced-motion:reduce) {.inv-draft-outline-fill {animation:none;}}
 .inv-draft-commentary {background:#FFFDF7;border:1px solid #D9CEB7;border-radius:9px;padding:.7rem .8rem;margin:.5rem 0;}
 .inv-draft-commentary small {display:block;color:#80642F;font-weight:700;letter-spacing:.06em;font-size:.72rem;margin-bottom:.3rem;}
 .inv-draft-commentary p {color:#21372C;font-size:.9rem;line-height:1.45;margin:0;}
@@ -1473,41 +1485,62 @@ with simulator:
                             result[side].append(pick)
                         return result
                     def start_draft_reveal():
-                        flow["reveal"]={"index":0,"playing":True,"deadline":None}
+                        flow["reveal"]={"index":0,"playing":True,"deadline":None,"remaining":7.0}
                     if flow.get("reveal") and len(picks)==10:
                         section_heading("The Invitational draft","Ten picks. Two captains. Plenty to argue about.")
                         commentary=draft_pick_commentary(picks,order,selected_captains,custom_handicaps,custom_consistency,flow["profiles"],mode=="Simulate snake draft")
                         @st.fragment(run_every=1)
                         def draft_reveal():
                             reveal=flow["reveal"]
+                            duration=7.0
                             i=reveal["index"]
                             now=time.monotonic()
-                            # Give everyone enough time to read; never skip unseen picks.
-                            duration=lambda idx:max(8.0,min(15.0,len(commentary[idx].split())/3.0))
-                            if reveal["deadline"] is None:
-                                reveal["deadline"]=now+duration(i)
-                            elif reveal["playing"] and now>=reveal["deadline"] and i<9:
-                                i+=1
-                                reveal["index"]=i
-                                reveal["deadline"]=now+duration(i)
-                            if i==9:
-                                reveal["playing"]=False
+                            reveal.setdefault("remaining",duration)
+                            if reveal["playing"]:
+                                if reveal["deadline"] is None:
+                                    reveal["deadline"]=now+duration
+                                if now>=reveal["deadline"]:
+                                    if i<9:
+                                        i+=1
+                                        reveal["index"]=i
+                                        reveal["deadline"]=now+duration
+                                    else:
+                                        reveal["playing"]=False
+                                        reveal["deadline"]=None
+                                        reveal["remaining"]=0.0
+                                if reveal["playing"]:
+                                    reveal["remaining"]=max(0.0,min(duration,reveal["deadline"]-now))
+                            remaining=max(0.0,min(duration,reveal["remaining"]))
+                            percent=100*remaining/duration
+                            next_percent=100*max(0.0,remaining-1)/duration if reveal["playing"] else percent
+                            tick_seconds=min(1.0,remaining) if reveal["playing"] else 0.0
+                            seconds=int(-(-remaining//1))
                             pick=picks[i]
                             side=order[i]
                             roster_now=current_teams(picks[:i+1])
                             color="gold" if side=="B" else "green"
-                            st.markdown(f'<div class="inv-draft-reveal {color}"><small>PICK {i+1} OF 10 · {escape(side_names[side])}</small><strong>{escape(pick)}</strong><span>{custom_handicaps[pick]:g} HCP · {escape(side_names[side])} selects</span></div><div class="inv-draft-commentary"><small>CLUBHOUSE COMMENTARY</small><p>{escape(commentary[i])}</p></div>',unsafe_allow_html=True)
+                            clock_label=("DRAFT COMPLETE" if i==9 and remaining==0 else
+                                         f"{'NEXT PICK' if i<9 else 'DRAFT COMPLETE IN'} · {seconds}s" if reveal["playing"] else f"PAUSED · {seconds}s")
+                            outline=f'<svg class="inv-draft-outline" viewBox="0 0 360 140" preserveAspectRatio="none" aria-hidden="true"><path class="inv-draft-outline-track" d="M180 3 H346 Q357 3 357 14 V126 Q357 137 346 137 H14 Q3 137 3 126 V14 Q3 3 14 3 Z" pathLength="100"/><path class="inv-draft-outline-fill" d="M180 3 H346 Q357 3 357 14 V126 Q357 137 346 137 H14 Q3 137 3 126 V14 Q3 3 14 3 Z" pathLength="100" style="--clock-from:{percent:.3f};--clock-to:{next_percent:.3f};--clock-duration:{tick_seconds:.3f}s;stroke-dasharray:{percent:.3f} 100"/></svg>'
+                            st.markdown(f'<div class="inv-draft-reveal {color}">{outline}<div class="inv-draft-reveal-content"><small>PICK {i+1} OF 10 · {escape(side_names[side])}</small><strong>{escape(pick)}</strong><span>{custom_handicaps[pick]:g} HCP · {escape(side_names[side])} selects</span><div class="inv-draft-clock">{clock_label}</div></div></div><div class="inv-draft-commentary"><small>CLUBHOUSE COMMENTARY</small><p>{escape(commentary[i])}</p></div>',unsafe_allow_html=True)
                             st.progress((i+1)/10)
-                            if i<9:
-                                left,right=st.columns(2,gap="small")
-                                if left.button("Pause" if reveal["playing"] else "Resume",width="stretch",key="draft_play_pause"):
-                                    reveal["playing"]=not reveal["playing"]
-                                    reveal["deadline"]=time.monotonic()+duration(i)
-                                    st.rerun(scope="fragment")
-                                if right.button("Next pick →",width="stretch",key="draft_next_pick"):
-                                    reveal["index"]=i+1
+                            def toggle_draft_clock():
+                                moment=time.monotonic()
+                                if reveal["playing"]:
+                                    reveal["remaining"]=max(0.0,min(duration,(reveal["deadline"] or moment)-moment))
                                     reveal["deadline"]=None
-                                    st.rerun(scope="fragment")
+                                    reveal["playing"]=False
+                                else:
+                                    reveal["deadline"]=moment+reveal["remaining"]
+                                    reveal["playing"]=True
+                            def next_draft_pick():
+                                reveal["index"]=min(9,reveal["index"]+1)
+                                reveal["remaining"]=duration
+                                reveal["deadline"]=time.monotonic()+duration if reveal["playing"] else None
+                            if i<9 or remaining>0:
+                                left,right=st.columns(2,gap="small")
+                                left.button("Pause" if reveal["playing"] else "Resume",width="stretch",key="draft_play_pause",on_click=toggle_draft_clock)
+                                right.button("Next pick →",width="stretch",key="draft_next_pick",disabled=i==9,on_click=next_draft_pick)
                             if st.button("View final rosters →" if i==9 else "Skip to final rosters →",type="primary",width="stretch",key="draft_end_reveal"):
                                 flow.pop("reveal",None)
                                 st.rerun()
