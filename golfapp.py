@@ -6,6 +6,7 @@ from tournament_rules import (hole_winner_from_strokes, score_round, score_tourn
     result_for_scores, validate_team_matchups, validate_locked_matchups, winning_threshold)
 import streamlit as st
 import random
+import time
 import itertools
 import copy
 import pandas as pd
@@ -998,6 +999,18 @@ st.markdown("""
 [class*="st-key-election_method_"] button p {color:#123C2C;}
 [class*="st-key-election_method_"][class*="_selected"] button {background:#123C2C!important;border-color:#BDA46A!important;color:#FFFDF7!important;}
 [class*="st-key-election_method_"][class*="_selected"] button p {color:#FFFDF7;}
+[class*="st-key-draft_tile_"] button {background:#E6EBDD!important;color:#123C2C!important;border:1px solid #B8C4B3!important;border-radius:9px;min-height:5.2rem;padding:.5rem .25rem;width:100%;}
+[class*="st-key-draft_tile_"] button p {color:#123C2C;font-size:.85rem;line-height:1.35;}
+[class*="st-key-draft_tile_"][class*="_selected"] button {background:#123C2C!important;border-color:#BDA46A!important;color:#FFFDF7!important;}
+[class*="st-key-draft_tile_"][class*="_selected"] button p {color:#FFFDF7;}
+.inv-draft-reveal {text-align:center;background:#123C2C;color:#FFFDF7;border:1px solid #BDA46A;border-radius:10px;padding:1rem .5rem;}
+.inv-draft-reveal small,.inv-draft-reveal span {display:block;color:#DEC58C;font-size:.8rem;}
+.inv-draft-reveal strong {display:block;font:600 2rem Georgia,serif;margin:.4rem 0;}
+@media(max-width:600px) {
+ .block-container:has(.st-key-draft_workspace) {padding-top:4rem;}
+ .st-key-draft_workspace [data-testid="stHorizontalBlock"]:has([class*="st-key-draft_tile_"]), .st-key-draft_workspace [data-testid="stHorizontalBlock"]:has(.inv-captain-card) {flex-wrap:nowrap!important;gap:.5rem!important;}
+ .st-key-draft_workspace [data-testid="stHorizontalBlock"]:has([class*="st-key-draft_tile_"]) > [data-testid="stColumn"], .st-key-draft_workspace [data-testid="stHorizontalBlock"]:has(.inv-captain-card) > [data-testid="stColumn"] {flex:1 1 0!important;min-width:0!important;width:0!important;}
+}
 </style>
 """ + ("" if player_workspace or st.session_state.get("baseline_scenario") else """
 <div class="inv-header inv-masthead">
@@ -1016,7 +1029,7 @@ PROFILE_NAMES = list(DEFAULT_STRATEGY_PROFILES)
 def section_heading(title, description=""):
     st.markdown(f'<div class="inv-section"><strong>{escape(title)}</strong><span>{escape(description)}</span></div>', unsafe_allow_html=True)
 
-def show_team_cards(team_a, team_b, captains=None, handicaps=None):
+def team_cards_html(team_a, team_b, captains=None, handicaps=None):
     cards = []
     for idx, team in enumerate((team_a, team_b)):
         side = "AB"[idx]
@@ -1028,7 +1041,11 @@ def show_team_cards(team_a, team_b, captains=None, handicaps=None):
                 suffix += " · Captain"
             members.append(f"<li>{escape(str(p)+suffix)}</li>")
         cards.append(f'<div class="inv-team {"gold" if idx else ""}"><h4>{escape(title)}</h4><ul>{"".join(members)}</ul></div>')
-    st.markdown('<div class="inv-teams">'+"".join(cards)+"</div>",unsafe_allow_html=True)
+    return '<div class="inv-teams">'+"".join(cards)+"</div>"
+
+
+def show_team_cards(team_a, team_b, captains=None, handicaps=None):
+    st.markdown(team_cards_html(team_a,team_b,captains,handicaps),unsafe_allow_html=True)
 
 if not player_workspace and not st.session_state.get("baseline_scenario"):
     st.markdown("""
@@ -1339,73 +1356,159 @@ with simulator:
         else:
             selected_captains=captain_setup["captains"]
             name_a,name_b=[f"Team {p}" for p in selected_captains]
-            section_heading("Draft the teams","Two captains. Ten picks. Six golfers on each team.")
-            order_choice=st.radio("Who picks first?",["Coin flip",name_a,name_b],horizontal=True,key="sim_draft_order_"+repr(selected_captains))
-            draft_first=captain_setup["first"] if order_choice=="Coin flip" else ("A" if order_choice==name_a else "B")
-            other="B" if draft_first=="A" else "A"
-            order=[(draft_first,other,other,draft_first)[i%4] for i in range(10)]
             side_names={"A":name_a,"B":name_b}
-            st.caption(f"{side_names[draft_first]} has the first pick"+(" · Simulated coin flip" if order_choice=="Coin flip" else ""))
-            profile_a=profile_b="Balanced"
-            with st.expander("Optional · Captain strategies"):
-                left,right=st.columns(2)
-                profile_a=left.selectbox(name_a,PROFILE_NAMES,index=1,key="sim_draft_profile_a_"+repr(selected_captains))
-                profile_b=right.selectbox(name_b,PROFILE_NAMES,index=1,key="sim_draft_profile_b_"+repr(selected_captains))
-                st.caption("The model weighs expected points and scoring risk, not actual captain personalities.")
-            mode=st.radio("How should teams be drafted?",["Simulate snake draft","Make the picks yourself"],key="sim_draft_mode")
-            signature=repr((field_signature,selected_captains,draft_first,profile_a,profile_b,mode))
-            preview=st.session_state.get("sim_draft_preview")
-            if not preview or preview["signature"]!=signature:
-                preview={"signature":signature,"picks":[]}
-                st.session_state["sim_draft_preview"]=preview
-            picks=preview["picks"]
-            if mode=="Simulate snake draft" and not picks:
-                if st.button("Simulate team draft →",type="primary",width="stretch",key="sim_run_draft"):
-                    teams,_=snake_team_draft(selected_captains,custom_handicaps,first=draft_first,
-                        consistency=custom_consistency,strategy_a=DEFAULT_STRATEGY_PROFILES[profile_a],strategy_b=DEFAULT_STRATEGY_PROFILES[profile_b])
-                    positions={"A":1,"B":1}
-                    for side in order:
-                        picks.append(teams[0 if side=="A" else 1][positions[side]])
-                        positions[side]+=1
-                    st.rerun()
-            drafted={"A":[selected_captains[0]],"B":[selected_captains[1]]}
-            for side,pick in zip(order,picks):
-                drafted[side].append(pick)
-            show_team_cards(drafted["A"],drafted["B"],selected_captains,custom_handicaps)
-            if mode=="Make the picks yourself" and len(picks)<10:
-                turn=order[len(picks)]
-                remaining=[p for p in names if p not in selected_captains and p not in picks]
-                section_heading(f"Pick {len(picks)+1} of 10 · {side_names[turn]}","Choose the next golfer.")
-                choice=st.selectbox("Available golfers",remaining,key="sim_pick_"+signature+repr(picks))
-                if st.button(f"Draft {choice}",type="primary",width="stretch",key="sim_make_pick"):
-                    picks.append(choice)
-                    st.rerun()
-            if picks:
-                with st.expander("View draft order & picks"):
-                    st.dataframe(pd.DataFrame([{"Pick":i+1,"Captain":side_names[side],"Golfer":picks[i] if i<len(picks) else "—"} for i,side in enumerate(order)]),hide_index=True,width="stretch")
-                    if st.button("Reset draft",key="sim_reset_draft"):
+            flow=captain_setup.setdefault("draft_flow",{"order_method":None,"first":None,"mode":None,"picks":[],"profiles":["Balanced","Balanced"]})
+            with st.container(key="draft_workspace",gap="small"):
+                def draft_tile(label,description,key,selected=False):
+                    with st.container(key="draft_tile_"+key+("_selected" if selected else "_neutral")):
+                        return st.button(f"**{label}**  \n{description}",width="stretch",key="draft_action_"+key)
+                if flow["first"] is None:
+                    section_heading("Who picks first?","Now that we have the captains, let’s decide who gets the first pick.")
+                    left,right=st.columns(2,gap="small")
+                    for col,idx in ((left,0),(right,1)):
+                        name=selected_captains[idx]
+                        col.markdown(f'<div class="inv-captain-card {"gold" if idx else ""}"><span>CAPTAIN</span><strong>{escape(name)}</strong><small>{custom_handicaps[name]:g} HCP</small></div>',unsafe_allow_html=True)
+                    if flow["order_method"] is None:
+                        left,right=st.columns(2,gap="small")
+                        with left:
+                            if draft_tile("Flip a coin","Let chance decide who picks first.","coin"):
+                                flow["order_method"]="Coin flip"
+                                flow["first"]=random.choice(["A","B"])
+                                st.rerun()
+                        with right:
+                            if draft_tile("Choose a captain","Decide who gets first pick.","choose"):
+                                flow["order_method"]="Choose captain"
+                                st.rerun()
+                    else:
+                        st.markdown("**Select the captain with first pick**")
+                        left,right=st.columns(2,gap="small")
+                        for col,side in ((left,"A"),(right,"B")):
+                            with col:
+                                if draft_tile(side_names[side],"Picks first in the snake draft.","first_"+side):
+                                    flow["first"]=side
+                                    st.rerun()
+                        if st.button("← Change first-pick method",width="stretch",key="draft_order_method_back"):
+                            flow["order_method"]=None
+                            st.rerun()
+                    if st.button("← Back to captain selection",width="stretch",key="sim_draft_back"):
+                        st.session_state["sim_entry"]="captains"
+                        st.rerun()
+                elif flow["mode"] is None:
+                    section_heading("How should we draft?","The captains are set. Now decide who makes the ten picks.")
+                    st.caption(f"✓ {side_names[flow['first']]} picks first"+(" · Coin flip" if flow["order_method"]=="Coin flip" else ""))
+                    left,right=st.columns(2,gap="small")
+                    with left:
+                        if draft_tile("Simulate the draft","Let the captains make their picks.","auto"):
+                            flow["mode"]="Simulate snake draft"
+                            st.rerun()
+                    with right:
+                        if draft_tile("Draft manually","You make each captain's picks.","manual"):
+                            flow["mode"]="Make the picks yourself"
+                            st.rerun()
+                    if st.button("← Change who picks first",width="stretch",key="draft_mode_back"):
+                        flow.update({"first":None,"order_method":None,"picks":[]})
+                        st.rerun()
+                else:
+                    draft_first=flow["first"]
+                    other="B" if draft_first=="A" else "A"
+                    order=[(draft_first,other,other,draft_first)[i%4] for i in range(10)]
+                    mode=flow["mode"]
+                    picks=flow["picks"]
+                    def current_teams(pick_list):
+                        result={"A":[selected_captains[0]],"B":[selected_captains[1]]}
+                        for side,pick in zip(order,pick_list):
+                            result[side].append(pick)
+                        return result
+                    def watch_draft(sequence):
+                        screen=st.empty()
+                        for i,pick in enumerate(sequence):
+                            side=order[i]
+                            roster_now=current_teams(sequence[:i+1])
+                            screen.markdown(f'<div class="inv-draft-reveal"><small>PICK {i+1} OF 10 · {escape(side_names[side])}</small><strong>{escape(pick)}</strong><span>{custom_handicaps[pick]:g} HCP · {escape(side_names[side])} selects</span></div>'+team_cards_html(roster_now["A"],roster_now["B"],selected_captains,custom_handicaps),unsafe_allow_html=True)
+                            time.sleep(.85)
+                        screen.empty()
+                    if mode=="Simulate snake draft" and not picks:
+                        section_heading("Ready to draft?","Watch the captains build their teams, or skip straight to the results.")
+                        st.caption(f"✓ {side_names[draft_first]} picks first · Simulated snake draft")
+                        with st.expander("Optional · Captain strategies"):
+                            left,right=st.columns(2,gap="small")
+                            for col,idx in ((left,0),(right,1)):
+                                profile=col.selectbox(side_names["AB"[idx]],PROFILE_NAMES,index=PROFILE_NAMES.index(flow["profiles"][idx]),key="draft_profile_"+repr(selected_captains)+str(idx))
+                                flow["profiles"][idx]=profile
+                            st.caption("Captains weigh expected points and scoring risk. These are model strategies, not personality predictions.")
+                        left,right=st.columns(2,gap="small")
+                        with left:
+                            watch=draft_tile("Watch the draft","Reveal all ten picks in order.","watch")
+                        with right:
+                            quick=draft_tile("Quick sim","Go straight to the final rosters.","quick")
+                        if watch or quick:
+                            with st.spinner("Captains are making their picks…"):
+                                teams,_=snake_team_draft(selected_captains,custom_handicaps,first=draft_first,consistency=custom_consistency,strategy_a=DEFAULT_STRATEGY_PROFILES[flow["profiles"][0]],strategy_b=DEFAULT_STRATEGY_PROFILES[flow["profiles"][1]])
+                                positions={"A":1,"B":1}
+                                sequence=[]
+                                for side in order:
+                                    sequence.append(teams[0 if side=="A" else 1][positions[side]])
+                                    positions[side]+=1
+                            picks.extend(sequence)
+                            if watch:
+                                watch_draft(sequence)
+                            st.rerun()
+                    elif mode=="Make the picks yourself" and len(picks)<10:
+                        turn=order[len(picks)]
+                        section_heading(f"Pick {len(picks)+1} of 10 · {side_names[turn]}","Tap a golfer, then confirm the pick.")
+                        st.progress(len(picks)/10)
+                        drafted=current_teams(picks)
+                        show_team_cards(drafted["A"],drafted["B"],selected_captains,custom_handicaps)
+                        remaining=[p for p in names if p not in selected_captains and p not in picks]
+                        for start in range(0,len(remaining),3):
+                            cols=st.columns(3,gap="small")
+                            for col,p in zip(cols,remaining[start:start+3]):
+                                with col:
+                                    if draft_tile(p,f"{custom_handicaps[p]:g} HCP","player_"+str(names.index(p)),flow.get("choice")==p):
+                                        flow["choice"]=p
+                                        st.rerun()
+                        choice=flow.get("choice")
+                        if st.button(f"Draft {choice}" if choice in remaining else "Confirm pick",type="primary",width="stretch",disabled=choice not in remaining,key="sim_make_pick"):
+                            picks.append(choice)
+                            flow.pop("choice",None)
+                            st.rerun()
+                        if picks and st.button("Undo last pick",width="stretch",key="sim_undo_draft"):
+                            flow["choice"]=picks.pop()
+                            st.rerun()
+                    if len(picks)==10:
+                        section_heading("Draft complete","The teams are set. Time to figure out who’s playing whom.")
+                        st.caption(f"✓ {side_names[draft_first]} picked first · All 12 golfers assigned")
+                        drafted=current_teams(picks)
+                        show_team_cards(drafted["A"],drafted["B"],selected_captains,custom_handicaps)
+                        with st.expander("View draft order & picks"):
+                            for i,(side,pick) in enumerate(zip(order,picks),1):
+                                st.markdown(f"**{i}. {side_names[side]}** — {pick} · {custom_handicaps[pick]:g} HCP")
+                        if valid and st.button("Review team-round matchups →",type="primary",width="stretch",key="generate_tournament"):
+                            profile_a,profile_b=flow["profiles"]
+                            settings={"handicaps":custom_handicaps.copy(),"consistency":custom_consistency.copy(),
+                                "captains":list(selected_captains),"draft_first":draft_first,"profile_a":profile_a,"profile_b":profile_b}
+                            debug={}
+                            with st.spinner("Selecting partnerships and opponents…"):
+                                proposed,_,_,_=solve_round_pairings(drafted["A"],drafted["B"],custom_handicaps,
+                                    consistency=custom_consistency,strategy=DEFAULT_STRATEGY_PROFILES[profile_a],
+                                    strategy_b=DEFAULT_STRATEGY_PROFILES[profile_b],decision_debug=debug,select_only=True)
+                            st.session_state["sim_round_work"]={"settings":settings,"teams":[list(drafted["A"]),list(drafted["B"])],"pairs":proposed,"debug":debug,"id":st.session_state.get("sim_work_id",0)+1}
+                            st.session_state["sim_work_id"]=st.session_state["sim_round_work"]["id"]
+                            st.session_state["sim_entry"]="pairings"
+                            st.rerun()
+                        if st.button("Watch draft replay",width="stretch",key="draft_replay"):
+                            watch_draft(list(picks))
+                            st.rerun()
+                        if st.button("Reset draft",width="stretch",key="sim_reset_draft"):
+                            picks.clear()
+                            flow.pop("choice",None)
+                            st.rerun()
+                    if st.button("← Change drafting method",width="stretch",key="draft_execution_back"):
+                        flow["mode"]=None
                         picks.clear()
+                        flow.pop("choice",None)
                         st.rerun()
-                    if mode=="Make the picks yourself" and st.button("Undo last pick",key="sim_undo_draft"):
-                        picks.pop()
-                        st.rerun()
-            if len(picks)==10:
-                st.success("Draft complete · All 12 golfers assigned.")
-                if valid and st.button("Review team-round matchups →",type="primary",width="stretch",key="generate_tournament"):
-                    settings={"handicaps":custom_handicaps.copy(),"consistency":custom_consistency.copy(),
-                        "captains":list(selected_captains),"draft_first":draft_first,"profile_a":profile_a,"profile_b":profile_b}
-                    debug={}
-                    with st.spinner("Selecting partnerships and opponents…"):
-                        proposed,_,_,_=solve_round_pairings(drafted["A"],drafted["B"],custom_handicaps,
-                            consistency=custom_consistency,strategy=DEFAULT_STRATEGY_PROFILES[profile_a],
-                            strategy_b=DEFAULT_STRATEGY_PROFILES[profile_b],decision_debug=debug,select_only=True)
-                    st.session_state["sim_round_work"]={"settings":settings,"teams":[list(drafted["A"]),list(drafted["B"])],"pairs":proposed,"debug":debug,"id":st.session_state.get("sim_work_id",0)+1}
-                    st.session_state["sim_work_id"]=st.session_state["sim_round_work"]["id"]
-                    st.session_state["sim_entry"]="pairings"
-                    st.rerun()
-            if st.button("← Back to captain selection",width="stretch",key="sim_draft_back"):
-                st.session_state["sim_entry"]="captains"
-                st.rerun()
+
     if show_setup and entry in ("pairings","singles"):
         work=st.session_state.get("sim_round_work")
         if not work:
