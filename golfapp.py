@@ -875,10 +875,12 @@ st.markdown("""
 }
 .inv-summary .inv-rules-heading {text-align:center;color:#6D644F;font-size:.72rem;letter-spacing:.11em;font-weight:700;margin:.1rem 0 .55rem;padding:.15rem 0 .45rem;border-bottom:1px solid #D2C8B4;}
 /* Compact roster workspace: preserve toolbar clearance and touch targets. */
-.inv-player-heading {padding:.45rem .7rem;margin:0;}
-.inv-player-heading strong {font-size:1rem;line-height:1.25;}
-.inv-player-heading span {font-size:.78rem;line-height:1.25;}
-.st-key-player_roster, .st-key-player_roster [data-testid="stVerticalBlock"] {gap:.45rem;}
+.inv-player-heading {display:flex;flex-direction:column;gap:.25rem;box-sizing:border-box;padding:.5rem .7rem;margin:0;}
+.inv-player-heading strong {font-size:1rem;line-height:1.3;}
+.inv-player-heading span {display:block;font-size:.78rem;line-height:1.3;}
+.st-key-player_roster [data-testid="stElementContainer"]:has(.inv-player-heading) {padding-bottom:.65rem;}
+.st-key-player_roster, .st-key-player_roster [data-testid="stVerticalBlock"] {gap:.6rem;}
+.st-key-player_roster [data-testid="stElementContainer"]:has(.st-key-players_continue), .st-key-players_continue {margin-top:.2rem;}
 .st-key-player_roster [data-testid="stButton"] button {min-height:2.5rem;}
 @media(max-width:600px) {
  .block-container:has(.st-key-player_roster) {padding-top:3.9rem;}
