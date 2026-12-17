@@ -900,6 +900,20 @@ st.markdown("""
  .st-key-captain_workspace [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {flex:1 1 0!important;min-width:0!important;width:0!important;}
  .st-key-captain_workspace [data-testid="stHorizontalBlock"] button {min-height:5.5rem;}
 }
+[class*="st-key-captain_tile_"] button {background:#FFFDF7!important;border:1px solid #D9CEB7!important;border-radius:10px!important;min-height:5.8rem;padding:.4rem .15rem;justify-content:center;color:#123C2C!important;}
+[class*="st-key-captain_tile_"] button [data-testid="stMarkdownContainer"] {width:100%;}
+[class*="st-key-captain_tile_"] button p {text-align:center;font-size:.8rem;line-height:1.25;color:#354C3D;margin:0;overflow-wrap:anywhere;}
+[class*="st-key-captain_tile_"] button strong:first-child {display:inline-flex;align-items:center;justify-content:center;width:1.9rem;height:1.9rem;border-radius:50%;background:#123C2C;color:#DEC58C;font-family:Georgia,serif;font-size:1rem;margin-bottom:.15rem;}
+[class*="st-key-captain_tile_"][class*="_green"] button {background:#123C2C!important;border-color:#BDA46A!important;}
+[class*="st-key-captain_tile_"][class*="_green"] button p {color:#FFFDF7;}
+[class*="st-key-captain_tile_"][class*="_green"] button strong:first-child {background:#DEC58C;color:#123C2C;}
+[class*="st-key-captain_tile_"][class*="_gold"] button {background:#D5BB83!important;border-color:#A98945!important;}
+[class*="st-key-captain_tile_"][class*="_gold"] button p {color:#21372C;}
+@media(max-width:600px) {
+ .st-key-captain_workspace:has([class*="st-key-captain_tile_"]) [data-testid="stVerticalBlock"] {gap:.45rem;}
+ .st-key-captain_workspace:has([class*="st-key-captain_tile_"]) .inv-section {padding:.45rem .7rem;margin:0;}
+ .st-key-captain_workspace [class*="st-key-captain_tile_"] button {min-height:5.8rem;padding:.3rem .15rem;}
+}
 </style>
 """ + ("" if player_workspace else """
 <div class="inv-header inv-masthead">
@@ -1146,26 +1160,60 @@ with simulator:
             with st.container(key="captain_workspace",gap="small"):
                 section_heading("Choose captains","Elect two captains before drafting the teams.")
                 st.caption("12 golfers ready · "+("Player ratings locked in" if st.session_state.get("sim_players_locked") else "Using current player ratings"))
-                left,right=st.columns(2,gap="small")
-                with left:
-                    if st.button("**Simulate election**  \nLet the model cast 12 ballots.",width="stretch",key="captain_elect",type="primary"):
-                        captains,votes=vote_for_captains(assign_voter_modes(names),custom_handicaps)
-                        st.session_state["sim_captain_setup"]={"field":field_signature,"captains":captains,"votes":votes,"first":random.choice(["A","B"])}
-                        st.session_state.pop("sim_draft_preview",None)
-                        st.session_state["sim_captain_manual"]=False
-                        st.rerun()
-                with right:
-                    if st.button("**Choose captains**  \nSelect two golfers yourself.",width="stretch",key="captain_manual"):
-                        st.session_state["sim_captain_manual"]=True
-                        st.session_state.pop("sim_captain_setup",None)
-                        st.session_state.pop("sim_draft_preview",None)
-                        st.rerun()
-                if st.session_state.get("sim_captain_manual",False):
-                    chosen=st.multiselect("Select exactly two captains",names,default=[],max_selections=2,key="sim_manual_captains_"+field_signature)
-                    if st.button("Confirm captains",type="primary",width="stretch",disabled=len(chosen)!=2,key="sim_confirm_captains"):
+                manual=st.session_state.get("sim_captain_manual",False)
+                if not manual:
+                    left,right=st.columns(2,gap="small")
+                    with left:
+                        if st.button("**Simulate election**  \nLet the model cast 12 ballots.",width="stretch",key="captain_elect",type="primary"):
+                            captains,votes=vote_for_captains(assign_voter_modes(names),custom_handicaps)
+                            st.session_state["sim_captain_setup"]={"field":field_signature,"captains":captains,"votes":votes,"first":random.choice(["A","B"])}
+                            st.session_state.pop("sim_draft_preview",None)
+                            st.session_state["sim_captain_manual"]=False
+                            st.rerun()
+                    with right:
+                        if st.button("**Choose captains**  \nSelect two golfers yourself.",width="stretch",key="captain_manual"):
+                            st.session_state["sim_captain_manual"]=True
+                            st.session_state.pop("sim_captain_setup",None)
+                            st.session_state.pop("sim_draft_preview",None)
+                            st.session_state["sim_captain_choices"]={"field":field_signature,"names":list(captain_setup["captains"]) if captain_setup else []}
+                            st.rerun()
+                else:
+                    selection=st.session_state.get("sim_captain_choices")
+                    if not selection or selection["field"]!=field_signature:
+                        selection={"field":field_signature,"names":[]}
+                        st.session_state["sim_captain_choices"]=selection
+                    chosen=selection["names"]
+                    st.markdown(f"**{len(chosen)} of 2 captains selected**")
+                    st.caption("Tap to select or deselect a golfer."+(" Deselect one to change your choices." if len(chosen)==2 else ""))
+                    for start in range(0,len(names),3):
+                        cols=st.columns(3,gap="small")
+                        for col,idx in zip(cols,range(start,min(start+3,len(names)))):
+                            name=names[idx]
+                            selected=name in chosen
+                            status=("_green" if chosen.index(name)==0 else "_gold") if selected else "_neutral"
+                            initials="".join(part[0].upper() for part in name.split()[:2])
+                            safe_name="".join("\\"+ch if ch in "\\`*_{}[]()#+-.!|~" else ch for ch in name)
+                            label=f"**{initials}**  \n{safe_name}  \n{custom_handicaps[name]:g} HCP"+(" · ✓" if selected else "")
+                            with col:
+                                with st.container(key=f"captain_tile_{idx}"+status):
+                                    if st.button(label,width="stretch",key=f"captain_pick_{idx}"):
+                                        if selected:
+                                            chosen.remove(name)
+                                            st.rerun()
+                                        elif len(chosen)<2:
+                                            chosen.append(name)
+                                            st.rerun()
+                                        else:
+                                            st.toast("Deselect a captain before choosing another.")
+                    if st.button("Lock in captains & draft teams →",type="primary",width="stretch",disabled=len(chosen)!=2,key="sim_confirm_captains"):
                         st.session_state["sim_captain_setup"]={"field":field_signature,"captains":list(chosen),"votes":None,"first":random.choice(["A","B"])}
                         st.session_state.pop("sim_draft_preview",None)
                         st.session_state["sim_captain_manual"]=False
+                        st.session_state["sim_entry"]="draft"
+                        st.rerun()
+                    if st.button("← Change election method",width="stretch",key="sim_cancel_manual_captains"):
+                        st.session_state["sim_captain_manual"]=False
+                        st.session_state.pop("sim_captain_choices",None)
                         st.rerun()
                 if captain_setup:
                     selected_captains=captain_setup["captains"]
