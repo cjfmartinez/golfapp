@@ -1194,11 +1194,14 @@ st.markdown("""
 [class*="st-key-pair_swap_card_"] [data-testid="stHorizontalBlock"] {position:relative;align-items:stretch!important;gap:1.25rem!important;flex-wrap:nowrap!important;}
 [class*="st-key-pair_swap_card_"] [data-testid="stHorizontalBlock"]::after {content:"VS";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:.62rem;color:#80642F;pointer-events:none;}
 [class*="st-key-pair_swap_card_"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {min-width:0!important;width:0!important;flex:1 1 0!important;}
-[class*="st-key-pair_swap_panel_"] {border-radius:6px;padding:.36rem .25rem;height:100%;box-sizing:border-box;}
+[class*="st-key-pair_swap_panel_"] {border-radius:6px;padding:.45rem .25rem;box-sizing:border-box;height:auto!important;min-height:0!important;}
 [class*="st-key-pair_swap_panel_"][class*="_green"] {background:#123C2C;color:#FFFDF7;}
 [class*="st-key-pair_swap_panel_"][class*="_gold"] {background:#E4D3A8;color:#123C2C;}
-.inv-swap-team,.inv-swap-projection {text-align:center;font-size:.68rem;line-height:1.2;color:#123C2C;}
-[class*="st-key-pair_swap_panel_"][class*="_green"] .inv-swap-team,[class*="st-key-pair_swap_panel_"][class*="_green"] .inv-swap-projection {color:#FFFDF7;}
+.inv-swap-team {text-align:center;font-size:.68rem;line-height:1.2;color:#123C2C;}
+[class*="st-key-pair_swap_panel_"][class*="_green"] .inv-swap-team {color:#FFFDF7;}
+.inv-swap-score-footer {display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:.45rem;margin:.3rem 0 .05rem;padding:.3rem .25rem .1rem;border-top:1px solid #E9E2D2;text-align:center;line-height:1.25;color:#123C2C;}
+.inv-swap-score-footer span {font-weight:600;font-size:.83rem;font-variant-numeric:tabular-nums;}
+.inv-swap-score-footer small {font-size:.60rem;letter-spacing:.06em;color:#80642F;}
 [class*="st-key-pair_swap_player_"] button {display:flex!important;align-items:center!important;justify-content:center!important;min-height:2rem!important;height:auto!important;padding:.22rem .1rem!important;background:transparent!important;border:1px solid transparent!important;border-radius:4px!important;box-shadow:none!important;white-space:normal!important;}
 [class*="st-key-pair_swap_player_"] button p {font-size:.8rem;line-height:1.2;margin:0!important;text-align:center;overflow-wrap:anywhere;}
 [class*="st-key-pair_swap_panel_"][class*="_green"] button,[class*="st-key-pair_swap_panel_"][class*="_green"] button p {color:#FFFDF7!important;}
@@ -1851,7 +1854,7 @@ with simulator:
                                                     editor["pairs"]=new_pairs
                                                     editor["selected"]=None
                                                 st.rerun()
-                                    st.markdown(f'<div class="inv-swap-projection">{points:.1f} projected pts</div>',unsafe_allow_html=True)
+                        st.markdown(f'<div class="inv-swap-score-footer"><span>{exp_a:.1f} pts</span><small>PROJECTED</small><span>{exp_b:.1f} pts</span></div>',unsafe_allow_html=True)
             if editing:
                 left,right=st.columns(2,gap="small")
                 if left.button("Undo swap",width="stretch",disabled=not editor["history"],key="pair_swap_undo_"+wk):
