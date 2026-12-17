@@ -1183,25 +1183,32 @@ st.markdown("""
 .inv-draft-commentary {background:#FFFDF7;border:1px solid #D9CEB7;border-radius:9px;padding:.7rem .8rem;margin:.5rem 0;}
 .inv-draft-commentary small {display:block;color:#80642F;font-weight:700;letter-spacing:.06em;font-size:.72rem;margin-bottom:.3rem;}
 .inv-draft-commentary p {color:#21372C;font-size:.9rem;line-height:1.45;margin:0;}
-[class*="st-key-pair_swap_card_"] {background:#FFFDF7;border:1px solid #D9CEB7;border-radius:9px;padding:.45rem;}
-.inv-swap-match-label {font-size:.72rem;color:#80642F;text-align:center;font-weight:600;letter-spacing:.05em;}
-.inv-swap-vs {font-size:.72rem;color:#80642F;text-align:center;display:flex;align-items:center;justify-content:center;min-height:7.5rem;}
-[class*="st-key-pair_swap_panel_"] {border-radius:6px;padding:.35rem .3rem;}
+.inv-swap-heading {margin:0 0 .2rem;}
+.inv-swap-heading small {font-size:.72rem;letter-spacing:.09em;color:#80642F;font-weight:600;}
+.inv-swap-heading h2 {font:600 1.55rem/1.2 Georgia,serif;color:#123C2C;margin:.25rem 0;}
+.inv-swap-heading p {font-size:.86rem;color:#354C3D;margin:0;}
+.inv-swap-status {font-size:.8rem;color:#354C3D;background:#EEE9DE;border-radius:5px;padding:.4rem .65rem;min-height:1.35rem;}
+[class*="st-key-pair_swap_card_"] {background:#FFFDF7;border:1px solid #D9CEB7;border-radius:9px;padding:.4rem .45rem;}
+[class*="st-key-pair_swap_card_"] [data-testid="stVerticalBlock"] {gap:.22rem!important;}
+.inv-swap-match-label {font-size:.72rem;color:#6D644F;text-align:center;font-weight:600;line-height:1.25;}
+[class*="st-key-pair_swap_card_"] [data-testid="stHorizontalBlock"] {position:relative;align-items:stretch!important;gap:1.25rem!important;flex-wrap:nowrap!important;}
+[class*="st-key-pair_swap_card_"] [data-testid="stHorizontalBlock"]::after {content:"VS";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:.62rem;color:#80642F;pointer-events:none;}
+[class*="st-key-pair_swap_card_"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {min-width:0!important;width:0!important;flex:1 1 0!important;}
+[class*="st-key-pair_swap_panel_"] {border-radius:6px;padding:.36rem .25rem;height:100%;box-sizing:border-box;}
 [class*="st-key-pair_swap_panel_"][class*="_green"] {background:#123C2C;color:#FFFDF7;}
 [class*="st-key-pair_swap_panel_"][class*="_gold"] {background:#E4D3A8;color:#123C2C;}
-.inv-swap-team,.inv-swap-projection {text-align:center;font-size:.7rem;line-height:1.2;color:inherit;}
+.inv-swap-team,.inv-swap-projection {text-align:center;font-size:.68rem;line-height:1.2;color:#123C2C;}
 [class*="st-key-pair_swap_panel_"][class*="_green"] .inv-swap-team,[class*="st-key-pair_swap_panel_"][class*="_green"] .inv-swap-projection {color:#FFFDF7;}
-[class*="st-key-pair_swap_player_"] button {background:rgba(255,255,255,.10)!important;border:1px solid rgba(255,255,255,.24)!important;min-height:2.5rem!important;padding:.2rem .1rem!important;color:inherit!important;}
-[class*="st-key-pair_swap_player_"] button p {font-size:.79rem;line-height:1.25;color:inherit!important;}
-[class*="st-key-pair_swap_panel_"][class*="_green"] button {color:#FFFDF7!important;}
-[class*="st-key-pair_swap_panel_"][class*="_gold"] button {color:#123C2C!important;border-color:rgba(18,60,44,.20)!important;}
-[class*="st-key-pair_swap_player_"][class*="_selected"] button {outline:2px solid #BDA46A;outline-offset:0;background:#FFFDF7!important;color:#123C2C!important;}
-[class*="st-key-pair_swap_panel_"] [class*="st-key-pair_swap_player_"][class*="_selected"] button {color:#123C2C!important;}
+[class*="st-key-pair_swap_player_"] button {display:flex!important;align-items:center!important;justify-content:center!important;min-height:2rem!important;height:auto!important;padding:.22rem .1rem!important;background:transparent!important;border:1px solid transparent!important;border-radius:4px!important;box-shadow:none!important;white-space:normal!important;}
+[class*="st-key-pair_swap_player_"] button p {font-size:.8rem;line-height:1.2;margin:0!important;text-align:center;overflow-wrap:anywhere;}
+[class*="st-key-pair_swap_panel_"][class*="_green"] button,[class*="st-key-pair_swap_panel_"][class*="_green"] button p {color:#FFFDF7!important;}
+[class*="st-key-pair_swap_panel_"][class*="_gold"] button,[class*="st-key-pair_swap_panel_"][class*="_gold"] button p {color:#123C2C!important;}
+[class*="st-key-pair_swap_player_"][class*="_selected"] button {outline:0!important;background:#FFFDF7!important;border:1px solid #BDA46A!important;}
+[class*="st-key-pair_swap_panel_"] [class*="st-key-pair_swap_player_"][class*="_selected"] button,[class*="st-key-pair_swap_panel_"] [class*="st-key-pair_swap_player_"][class*="_selected"] button p {color:#123C2C!important;}
 [class*="st-key-pair_swap_player_"][class*="_candidate"] button {border:1px dashed #BDA46A!important;}
 @media(max-width:600px) {
- [class*="st-key-pair_swap_card_"] [data-testid="stHorizontalBlock"] {flex-wrap:nowrap!important;gap:.2rem!important;}
- [class*="st-key-pair_swap_card_"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {min-width:0!important;width:0!important;flex:1 1 0!important;}
- [class*="st-key-pair_swap_card_"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(2) {flex:0 0 1.2rem!important;}
+ .block-container:has(.inv-swap-heading) {padding-top:4rem;}
+ [class*="st-key-pair_swap_card_"] [data-testid="stHorizontalBlock"] {gap:1.05rem!important;}
 }
 </style>
 """ + ("" if player_workspace or st.session_state.get("baseline_scenario") else """
@@ -1774,9 +1781,6 @@ with simulator:
         sides={"A":name_a,"B":name_b}
         wk=str(work["id"])
         if entry=="pairings":
-            section_heading("Rounds 1 & 2 · Team matchups","Review or adjust the three matchups before any scores are simulated. Partners and opponents stay locked for both rounds.")
-            with st.expander("Review drafted teams"):
-                show_team_cards(ta,tb,settings["captains"],h)
             # Keep the recommended fixtures intact and edit a separate copy.
             # Each side is always a permutation of its original six golfers.
             recommended_pairs=[(tuple(a),tuple(b)) for a,b in work["pairs"]]
@@ -1785,6 +1789,9 @@ with simulator:
             mode="Captain recommendations" if pairs==recommended_pairs else "Edit matchups"
             editing=editor["active"]
             if not editing:
+                section_heading("Rounds 1 & 2 · Team matchups","Review or adjust the three matchups before any scores are simulated. Partners and opponents stay locked for both rounds.")
+                with st.expander("Review drafted teams"):
+                    show_team_cards(ta,tb,settings["captains"],h)
                 left,right=st.columns(2,gap="small")
                 if left.button("Captain recommendations",type="primary" if mode=="Captain recommendations" else "secondary",width="stretch",key="pair_recommend_"+wk):
                     editor.update({"pairs":list(recommended_pairs),"selected":None,"history":[],"active":False})
@@ -1793,13 +1800,14 @@ with simulator:
                     editor["active"]=True
                     st.rerun()
             else:
-                st.caption("Tap any golfer, then tap a golfer on the same team in another matchup to swap them. Both opponents stay put.")
+                st.markdown('<div class="inv-swap-heading"><small>ROUNDS 1 &amp; 2</small><h2>Edit matchups</h2><p>Tap two teammates in different matchups to swap them.</p></div>',unsafe_allow_html=True)
                 selected=editor["selected"]
                 if selected is not None:
                     mi,si,pi=selected
-                    st.info(f"Selected: {pairs[mi][si][pi]} · Choose a teammate to swap.")
+                    hint=f"Selected: {pairs[mi][si][pi]} · Tap a highlighted teammate"
                 else:
-                    st.caption("All 12 golfers stay assigned. Projected points update after each swap.")
+                    hint="Tap a golfer to start a swap"
+                st.markdown(f'<div class="inv-swap-status">{escape(hint)}</div>',unsafe_allow_html=True)
             for i,(a,b) in enumerate(pairs,1):
                 scr=matchup_statistics(a,b,h,"scramble",c)
                 alt=matchup_statistics(a,b,h,"alt",c)
@@ -1814,9 +1822,7 @@ with simulator:
                 else:
                     with st.container(key=f"pair_swap_card_{wk}_{i}",gap="small"):
                         st.markdown(f'<div class="inv-swap-match-label">MATCH {i}</div>',unsafe_allow_html=True)
-                        left,vs,right=st.columns([1,.15,1],gap="small")
-                        with vs:
-                            st.markdown('<div class="inv-swap-vs">VS</div>',unsafe_allow_html=True)
+                        left,right=st.columns(2,gap="small")
                         for col,si,team,pair,points,color in ((left,0,name_a,a,exp_a,"green"),(right,1,name_b,b,exp_b,"gold")):
                             with col:
                                 with st.container(key=f"pair_swap_panel_{wk}_{i}_{color}",gap="small"):
@@ -1827,7 +1833,7 @@ with simulator:
                                         is_candidate=editor["selected"] is not None and editor["selected"][1]==si and editor["selected"][0]!=i-1
                                         style="selected" if is_selected else "candidate" if is_candidate else "normal"
                                         safe_name="".join("\\"+ch if ch in "\\`*_{}[]()#+-.!|~" else ch for ch in p)
-                                        label=f"**{safe_name}**  \n{h[p]:g} HCP"+(" · ✓" if is_selected else "")
+                                        label=f"**{safe_name}** · {h[p]:g}"+(" ✓" if is_selected else "")
                                         with st.container(key=f"pair_swap_player_{wk}_{i}_{si}_{pi}_{style}"):
                                             if st.button(label,width="stretch",key=f"pair_swap_{wk}_{i}_{si}_{pi}"):
                                                 previous=editor["selected"]
