@@ -829,20 +829,20 @@ st.markdown("""
 .inv-start-title {text-align:center;margin:.1rem 0 .65rem;}
 .inv-start-title strong {font-family:Georgia,serif;display:block;font-size:clamp(1.85rem,5.7vw,2.2rem);line-height:1.15;color:#123C2C;}
 .inv-start-title span {display:block;font-size:.85rem;color:#354C3D;margin-top:.15rem;}
-[class*="st-key-entry_tile_"] {border-radius:9px;background:#E6EBDD;}
-.st-key-entry_tile_captains {background:#123C2C!important;}
-.inv-entry-copy {min-height:6rem;display:flex;flex-direction:column;gap:.35rem;}
-.inv-entry-copy strong {font-size:1.03rem;line-height:1.25;color:#123C2C;}
-.inv-entry-copy span {font-size:.82rem;line-height:1.35;color:#354C3D;}
-.st-key-entry_tile_captains .inv-entry-copy strong {color:#FFFDF7;}
-.st-key-entry_tile_captains .inv-entry-copy span {color:#F7F3E9;}
-.st-key-entry_tile_captains button {background:#DEC58C!important;color:#123C2C!important;border-color:#DEC58C!important;}
-[class*="st-key-entry_tile_"] button {min-height:2.65rem;padding:.35rem .25rem;}
+[class*="st-key-entry_tile_"] button {background:#E6EBDD!important;border:1px solid #B8C4B3!important;border-radius:10px!important;color:#123C2C!important;min-height:10rem;padding:.9rem .7rem;justify-content:flex-start;align-items:stretch;white-space:normal;}
+[class*="st-key-entry_tile_"] button [data-testid="stMarkdownContainer"] {width:100%;text-align:left;}
+[class*="st-key-entry_tile_"] button p {text-align:left;font-size:.85rem;line-height:1.4;white-space:pre-line;color:#354C3D;margin:0;}
+[class*="st-key-entry_tile_"] button strong {display:block;font-size:1.05rem;line-height:1.25;color:#123C2C;margin-bottom:.45rem;}
+[class*="st-key-entry_tile_"] button strong:last-child {font-size:.84rem;margin:.8rem 0 0;padding:.45rem .25rem;text-align:center;background:#FFFDF7;border-radius:6px;border:1px solid #CBBE9F;}
+[class*="st-key-entry_tile_"][class*="_selected"] button {background:#123C2C!important;border-color:#BDA46A!important;color:#FFFDF7!important;}
+[class*="st-key-entry_tile_"][class*="_selected"] button p,[class*="st-key-entry_tile_"][class*="_selected"] button strong {color:#FFFDF7;}
+[class*="st-key-entry_tile_"][class*="_selected"] button strong:last-child {background:#DEC58C;color:#123C2C;border-color:#DEC58C;}
+[class*="st-key-entry_tile_"] button:focus-visible {outline:2px solid #A98945;outline-offset:2px;}
 @media(max-width:600px) {
  [data-testid="stHorizontalBlock"]:has([class*="st-key-entry_tile_"]) {flex-wrap:nowrap!important;gap:.5rem!important;}
  [data-testid="stHorizontalBlock"]:has([class*="st-key-entry_tile_"]) > [data-testid="stColumn"] {flex:1 1 0!important;min-width:0!important;width:0!important;}
- [class*="st-key-entry_tile_"] button p {font-size:.78rem;}
- .inv-entry-copy {min-height:6.2rem;}
+ [class*="st-key-entry_tile_"] button {min-height:10.5rem;padding:.7rem .55rem;}
+ [class*="st-key-entry_tile_"] button p {font-size:.8rem;}
 }
 .inv-header.inv-masthead {background:transparent;border:0;border-radius:0;padding:.45rem .5rem .7rem;margin:0 auto .15rem;color:#123C2C;}
 .inv-masthead .inv-title {color:#123C2C;}
@@ -967,17 +967,23 @@ with simulator:
             st.session_state.pop("roster_edit_v3",None)
             st.rerun()
     if show_setup and entry is None:
-        st.markdown('<div class="inv-start-title"><strong>Let’s get started.</strong><span>Choose how you want to explore.</span></div>',unsafe_allow_html=True)
+        st.markdown('<div class="inv-start-title"><strong>Let’s get started.</strong><span>Choose a tile, then tap again to enter.</span></div>',unsafe_allow_html=True)
+        selected_path=st.session_state.get("sim_entry_highlight")
         left,right=st.columns(2,gap="small")
-        for col,value,title,description,button_text in (
-            (left,"captains","Start with captains","Choose captains or simulate an election.","Choose captains →"),
-            (right,"players","Fine-tune players","Adjust handicaps and scoring styles.","View players →")
+        for col,value,title,description in (
+            (left,"captains","Start with captains","Choose captains or simulate an election."),
+            (right,"players","Fine-tune players","Adjust handicaps and scoring styles.")
         ):
+            selected=selected_path==value
             with col:
-                with st.container(border=True,key="entry_tile_"+value):
-                    st.markdown(f'<div class="inv-entry-copy"><strong>{escape(title)}</strong><span>{escape(description)}</span></div>',unsafe_allow_html=True)
-                    if st.button(button_text,type="primary" if value=="captains" else "secondary",width="stretch",key="sim_entry_"+value):
-                        st.session_state["sim_entry"]=value
+                with st.container(key="entry_tile_"+value+("_selected" if selected else "_neutral")):
+                    label=f"**{title}**  \n{description}  \n**{'Tap again to enter →' if selected else 'Select →'}**"
+                    if st.button(label,width="stretch",key="sim_entry_"+value):
+                        if selected:
+                            st.session_state["sim_entry"]=value
+                            st.session_state.pop("sim_entry_highlight",None)
+                        else:
+                            st.session_state["sim_entry_highlight"]=value
                         st.rerun()
         st.caption("Explore possible outcomes. Actual captains are elected, teams are drafted, and the tournament is decided on the course.")
     if show_setup and entry == "players":
