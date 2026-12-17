@@ -1217,6 +1217,31 @@ st.markdown("""
  .block-container:has(.inv-swap-heading) {padding-top:4rem;}
  [class*="st-key-pair_swap_card_"] [data-testid="stHorizontalBlock"] {gap:1.05rem!important;}
 }
+.inv-results-heading {text-align:center;margin:.1rem 0 .3rem;}
+.inv-results-heading small {font-size:.7rem;letter-spacing:.1em;color:#80642F;font-weight:600;}
+.inv-results-heading h2 {font:600 1.75rem/1.2 Georgia,serif;color:#123C2C;margin:.3rem 0;}
+.inv-results-heading p {font-size:.8rem;color:#6D796F;margin:0;}
+.inv-results-winner {text-align:center;font:600 1.05rem/1.3 Georgia,serif;color:#123C2C;padding:.5rem;background:#E6EBDD;border-radius:6px;}
+.inv-final-score strong {font-size:2.5rem;}
+.inv-result-breakdown {background:#FFFDF7;border:1px solid #D9CEB7;border-radius:8px;padding:.5rem .65rem;color:#123C2C;text-align:center;}
+.inv-result-breakdown > small {font-size:.65rem;letter-spacing:.1em;color:#80642F;}
+.inv-result-round {display:grid;grid-template-columns:1fr 2fr 1fr;gap:.3rem;align-items:center;padding:.4rem 0;border-bottom:1px solid #E9E2D2;}
+.inv-result-round:last-child {border-bottom:0;}
+.inv-result-round span {font-size:.8rem;}
+.inv-result-round strong {font-variant-numeric:tabular-nums;font-size:1rem;}
+[class*="st-key-result_destination_"] button {background:#E6EBDD!important;border:1px solid #B8C4B3!important;color:#123C2C!important;justify-content:flex-start;text-align:left;padding:.55rem .75rem;}
+[class*="st-key-result_destination_"] button p {text-align:left;font-size:.82rem;color:#123C2C;line-height:1.4;}
+[class*="st-key-result_destination_"] button strong {display:block;font-size:1rem;}
+[class*="st-key-war_scout_tile_"] button {background:#FFFDF7!important;border:1px solid #D9CEB7!important;border-radius:8px!important;min-height:5.9rem;padding:.35rem .15rem;color:#123C2C!important;}
+[class*="st-key-war_scout_tile_"] button p {font-size:.8rem;line-height:1.2;text-align:center;color:#123C2C;margin:0;}
+[class*="st-key-war_scout_tile_"] button strong {display:inline-flex;align-items:center;justify-content:center;width:1.8rem;height:1.8rem;border-radius:50%;background:#123C2C;color:#DEC58C;font:600 .9rem Georgia,serif;margin-bottom:.15rem;}
+.inv-scout-profile {background:#123C2C;border:1px solid #BDA46A;border-radius:9px;color:#FFFDF7;padding:.7rem;text-align:center;}
+.inv-scout-profile small,.inv-scout-profile span {display:block;color:#DEC58C;font-size:.75rem;}
+.inv-scout-profile strong {display:block;font:600 1.6rem Georgia,serif;margin:.25rem 0;}
+@media(max-width:600px) {
+ .st-key-war_scout_grid [data-testid="stHorizontalBlock"] {flex-wrap:nowrap!important;gap:.4rem!important;}
+ .st-key-war_scout_grid [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {min-width:0!important;width:0!important;flex:1 1 0!important;}
+}
 </style>
 """ + ("" if player_workspace or st.session_state.get("baseline_scenario") else """
 <div class="inv-header inv-masthead">
@@ -1295,6 +1320,25 @@ if not player_workspace and not st.session_state.get("baseline_scenario"):
 
 def go_to_tab(tab):
     st.session_state["invitational_active_tab"] = tab
+    st.session_state["inv_scroll_top"]=True
+
+# Streamlit can retain the old scroll position when replacing a long workspace.
+# Reset the browser's scroll container only on an explicit page transition.
+if st.session_state.pop("inv_scroll_top",False):
+    draft_clock_component("""<script>
+    try {
+      const doc=window.parent.document;
+      function resetScroll(){
+        for(const selector of ['[data-testid="stMain"]','[data-testid="stAppViewContainer"]','[data-testid="stMainBlockContainer"]','section.main','[data-testid="stApp"]']){
+          const el=doc.querySelector(selector);
+          if(el)el.scrollTop=0;
+        }
+        if(doc.scrollingElement)doc.scrollingElement.scrollTop=0;
+        window.parent.scrollTo(0,0);
+      }
+      resetScroll();requestAnimationFrame(resetScroll);setTimeout(resetScroll,180);
+    } catch(e) {}
+    </script>""",height=0,scrolling=False)
 
 if player_workspace or (not st.session_state.get("baseline_scenario") and st.session_state.get("sim_entry") is None):
     st.markdown('<style>[data-testid="stTabs"] [role="tablist"], [data-testid="stTabs"] > [data-baseweb="tab-list"] {display:none!important;} [data-testid="stTabs"] [role="tabpanel"] {padding-top:0!important;} [data-testid="stTabs"] [data-baseweb="tab-panel"] {padding-top:0!important;} [data-testid="stTabs"] [role="tabpanel"] > div {padding-top:0!important;} [data-testid="stElementContainer"]:has(.inv-start-title) {margin-top:0!important;} [data-testid="stElementContainer"]:has(style):not(:has(.inv-header)) {display:none!important;}</style>',unsafe_allow_html=True)
@@ -1314,14 +1358,11 @@ with simulator:
         roster.setdefault(i,(name,hcp,DEFAULT_SCORING_STYLES.get(name,"Balanced")))
     for i,(name,hcp,style) in list(roster.items()):
         roster[i]=(name,int(round(hcp)),LEGACY_SCORING_STYLES.get(style,style))
-    if existing and not show_setup:
-        if st.button("← New tournament setup", key="sim_edit_setup", width="stretch"):
-            st.session_state["sim_show_setup"] = True
-            st.session_state["sim_entry"] = None
-            st.rerun()
     if show_setup and existing:
         if st.button("Return to saved results", key="sim_close_setup"):
             st.session_state["sim_show_setup"] = False
+            st.session_state["sim_entry"]="results"
+            st.session_state["inv_scroll_top"]=True
             st.session_state.pop("roster_edit_v3",None)
             st.rerun()
     if show_setup and entry is None:
@@ -2167,7 +2208,8 @@ with simulator:
                     st.session_state["analysis_runs"]=[]
                     st.session_state.pop("balance_result",None)
                     st.session_state["sim_show_setup"]=False
-                    st.session_state["sim_entry"]="captains"
+                    st.session_state["sim_entry"]="results"
+                    st.session_state["inv_scroll_top"]=True
                     st.rerun()
             if not work.get("from_results"):
                 if st.button("← Change team matchups (replays Rounds 1 & 2)",width="stretch",key="sim_singles_back"):
@@ -2176,13 +2218,20 @@ with simulator:
     baseline = st.session_state.get("baseline_scenario")
     if baseline and not show_setup:
         data = baseline["data"]
-        section_heading("Tournament results", "Review your teams, scores and matchups.")
-        a, b, w = st.columns(3)
         name_a, name_b = [f"Team {p}" for p in data["captains"]]
-        a.metric(name_a, f"{data['final'][0]:g}")
-        b.metric(name_b, f"{data['final'][1]:g}")
+        final_a,final_b=data["final"]
         winner_name = {"Team A": name_a, "Team B": name_b}.get(data["winner"], data["winner"])
-        w.metric("Result", winner_name)
+        result_text="All square · 54–54" if final_a==final_b else f"{winner_name} wins by {abs(final_a-final_b):g} points"
+        result_rounds=[("Scramble",data["r1"][1],data["r1"][2]),("Alternate shot",data["r2"][1],data["r2"][2]),("Singles",data["r3"][1],data["r3"][2])]
+        st.html(f'<div class="inv-results-heading"><small>THE INVITATIONAL · 2027</small><h2>Tournament results</h2><p>27 holes complete · 108 points contested</p></div><div class="inv-results-winner">{escape(result_text)}</div><div class="inv-live-score inv-final-score"><div><small>{escape(name_a)}</small><strong>{final_a:g}</strong><small>{"WINNER" if final_a>final_b else "FINAL SCORE"}</small></div><div><small>{escape(name_b)}</small><strong>{final_b:g}</strong><small>{"WINNER" if final_b>final_a else "FINAL SCORE"}</small></div></div>')
+        round_html="".join(f'<div class="inv-result-round"><strong>{pa:g}</strong><span>{label}</span><strong>{pb:g}</strong></div>' for label,pa,pb in result_rounds)
+        st.html('<div class="inv-result-breakdown"><small>ROUND BY ROUND</small>'+round_html+'</div>')
+        st.caption("Tournament saved · Explore a different strategy without changing the original scores.")
+        st.markdown("#### What's next?")
+        for tab,title,desc in (("Teams","Compare teams","Test different rosters and player assumptions."),("War Room","Captain’s War Room","Scout players, practice drafts and plan matchups."),("Balance","Tournament balance","Simulate many tournaments to explore competitiveness.")):
+            with st.container(key="result_destination_"+tab.replace(" ","_")):
+                st.button(f"**{title} →**  \n{desc}",key="result_go_"+tab,width="stretch",on_click=go_to_tab,args=(tab,))
+        st.markdown("#### Review the tournament")
         if st.button("Revisit Round 3 · Change singles matchups →",type="primary",width="stretch",key="sim_revisit_singles"):
             next_id=st.session_state.get("sim_work_id",0)+1
             st.session_state["sim_work_id"]=next_id
@@ -2193,8 +2242,10 @@ with simulator:
             st.session_state["sim_round_work"]["settings"]["captains"]=list(data["captains"])
             st.session_state["sim_show_setup"]=True
             st.session_state["sim_entry"]="singles"
+            st.session_state["inv_scroll_top"]=True
             st.rerun()
-        show_team_cards(data["team_a"], data["team_b"], data["captains"], baseline["settings"]["handicaps"])
+        with st.expander("Review final team rosters"):
+            show_team_cards(data["team_a"], data["team_b"], data["captains"], baseline["settings"]["handicaps"])
         rows = []
         for key, title, holes in (("r1", "Scramble", data["r1"][3]),
                                    ("r2", "Alternate shot", data["r2"][3]),
@@ -2212,21 +2263,17 @@ with simulator:
                     card.columns = ["Hole", "Par", f"{name_a} strokes", f"{name_b} strokes", "Result"]
                     card["Result"] = card["Result"].replace({"HALVE": "Tie", "A": name_a, "B": name_b})
                     st.dataframe(card, hide_index=True, width="stretch")
-        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
         debug = data.get("decision_debug", {}).get("r1", {}).get("first_match")
         if debug:
             with st.expander("Why did the captains choose their first scramble matchup?"):
                 st.caption("The current heuristic weighs combined expected points, average match win probability and scoring variance across both team rounds, one matchup at a time.")
                 st.dataframe(format_debug_df(pd.DataFrame(debug["A_candidates_top3"])), hide_index=True, width="stretch")
                 st.dataframe(format_debug_df(pd.DataFrame(debug["B_best_response_top3"])), hide_index=True, width="stretch")
-        st.success("Tournament saved as your starting scenario.")
-        section_heading("What's next?", "Explore your saved tournament without starting over.")
-        st.button("Compare teams →", key="next_teams", type="primary", width="stretch",
-                  on_click=go_to_tab, args=("Teams",))
-        st.button("Explore Captain's War Room →", key="next_war_room", width="stretch",
-                  on_click=go_to_tab, args=("War Room",))
-        st.button("Check tournament balance →", key="next_balance", width="stretch",
-                  on_click=go_to_tab, args=("Balance",))
+        if st.button("Start a new tournament",key="sim_edit_setup",width="stretch"):
+            st.session_state["sim_show_setup"]=True
+            st.session_state["sim_entry"]=None
+            st.session_state["inv_scroll_top"]=True
+            st.rerun()
 
 baseline = st.session_state.get("baseline_scenario")
 with analysis:
@@ -2433,42 +2480,65 @@ with war_room:
                 st.rerun()
             section_heading(next(title for value,title,desc in activities if value==section))
         if section == "Player scouting":
-            player = st.selectbox("Select yourself", names, key="war_player_"+wk)
-            rows = []
-            for opponent in names:
-                if opponent == player:
-                    continue
-                stats = matchup_statistics((player,), (opponent,), h, "singles", c)
-                rows.append({"Opponent": opponent, "Handicap": h[opponent],
-                    "Win chance %": 100*stats["win_prob"], "Expected points / 9": (9+stats["exp_margin"])/2})
-            opponents_table = pd.DataFrame(rows).sort_values("Expected points / 9",ascending=False)
-            favorable, difficult = opponents_table.iloc[0], opponents_table.iloc[-1]
-            st.markdown("#### Your singles outlook")
-            st.markdown(f'<div class="inv-section"><span>MOST FAVORABLE OPPONENT</span><strong>{escape(str(favorable["Opponent"]))}</strong><span>{favorable["Expected points / 9"]:.1f} expected points out of 9</span></div>',unsafe_allow_html=True)
-            st.markdown(f'<div class="inv-section"><span>TOUGHEST OPPONENT</span><strong>{escape(str(difficult["Opponent"]))}</strong><span>{difficult["Expected points / 9"]:.1f} expected points out of 9</span></div>',unsafe_allow_html=True)
-            with st.expander("Compare all singles opponents"):
-                st.dataframe(opponents_table.round(2), hide_index=True, width="stretch")
-                st.caption("Ranked by expected hole points, not match wins. Match win chance excludes ties.")
-            st.markdown("#### Compare potential partners")
-            rows = []
-            for partner in names:
-                if partner == player:
-                    continue
-                opponents = [p for p in names if p not in (player,partner)]
-                averages = {}
-                for fmt in ("scramble","alt"):
-                    margins = [matchup_statistics((player,partner), opp, h, fmt,c)["exp_margin"]
-                        for opp in itertools.combinations(opponents,2)]
-                    averages[fmt] = (9+sum(margins)/len(margins))/2
-                rows.append({"Partner":partner,"Scramble / 9":averages["scramble"],
-                    "Alternate / 9":averages["alt"],"Combined / 18":sum(averages.values())})
-            partners_table = pd.DataFrame(rows).sort_values("Combined / 18",ascending=False)
-            best_partner = partners_table.iloc[0]
-            st.markdown(f'<div class="inv-section"><span>HIGHEST PROJECTED COMBINED POINTS</span><strong>{escape(str(best_partner["Partner"]))}</strong><span>{best_partner["Combined / 18"]:.1f} / 18 · Scramble {best_partner["Scramble / 9"]:.1f} · Alt shot {best_partner["Alternate / 9"]:.1f}</span></div>',unsafe_allow_html=True)
-            st.caption("Based on expected points across both locked team rounds, averaged over all possible opposing pairs in the remaining field.")
-            with st.expander("Compare all potential partners"):
-                st.dataframe(partners_table.round(2),hide_index=True,width="stretch")
-                st.caption("This is a field-wide individual comparison, not a full team recommendation or a measure of personal chemistry.")
+            scout_key="war_scout_selected_"+wk
+            player=st.session_state.get(scout_key)
+            if player not in names:
+                player=None
+            if player is None:
+                st.caption("Choose your golfer to see their scouting report.")
+                with st.container(key="war_scout_grid",gap="small"):
+                    for start in range(0,len(names),3):
+                        cols=st.columns(3,gap="small")
+                        for col,p in zip(cols,names[start:start+3]):
+                            with col:
+                                with st.container(key="war_scout_tile_"+str(names.index(p))):
+                                    initials="".join(part[0].upper() for part in p.split()[:2])
+                                    safe_name="".join("\\"+ch if ch in "\\`*_{}[]()#+-.!|~" else ch for ch in p)
+                                    if st.button(f"**{initials}**  \n{safe_name}  \n{h[p]:g} HCP",width="stretch",key="war_scout_pick_"+wk+str(names.index(p))):
+                                        st.session_state[scout_key]=p
+                                        st.session_state["inv_scroll_top"]=True
+                                        st.rerun()
+            else:
+                style=next((label for label,multiplier in CONSISTENCY_LEVELS.items() if multiplier==c.get(player,1.0)),"Custom")
+                st.html(f'<div class="inv-scout-profile"><div><small>SCOUTING REPORT</small><strong>{escape(player)}</strong><span>{h[player]:g} HCP · {escape(style)}</span></div></div>')
+                if st.button("Change golfer",width="stretch",key="war_scout_change_"+wk):
+                    st.session_state.pop(scout_key,None)
+                    st.rerun()
+                rows = []
+                for opponent in names:
+                    if opponent == player:
+                        continue
+                    stats = matchup_statistics((player,), (opponent,), h, "singles", c)
+                    rows.append({"Opponent": opponent, "Handicap": h[opponent],
+                        "Win chance %": 100*stats["win_prob"], "Expected points / 9": (9+stats["exp_margin"])/2})
+                opponents_table = pd.DataFrame(rows).sort_values("Expected points / 9",ascending=False)
+                favorable, difficult = opponents_table.iloc[0], opponents_table.iloc[-1]
+                st.markdown("#### Your singles outlook")
+                st.markdown(f'<div class="inv-section"><span>MOST FAVORABLE OPPONENT</span><strong>{escape(str(favorable["Opponent"]))}</strong><span>{favorable["Expected points / 9"]:.1f} expected points out of 9</span></div>',unsafe_allow_html=True)
+                st.markdown(f'<div class="inv-section"><span>TOUGHEST OPPONENT</span><strong>{escape(str(difficult["Opponent"]))}</strong><span>{difficult["Expected points / 9"]:.1f} expected points out of 9</span></div>',unsafe_allow_html=True)
+                with st.expander("Compare all singles opponents"):
+                    st.dataframe(opponents_table.round(2), hide_index=True, width="stretch")
+                    st.caption("Ranked by expected hole points, not match wins. Match win chance excludes ties.")
+                st.markdown("#### Compare potential partners")
+                rows = []
+                for partner in names:
+                    if partner == player:
+                        continue
+                    opponents = [p for p in names if p not in (player,partner)]
+                    averages = {}
+                    for fmt in ("scramble","alt"):
+                        margins = [matchup_statistics((player,partner), opp, h, fmt,c)["exp_margin"]
+                            for opp in itertools.combinations(opponents,2)]
+                        averages[fmt] = (9+sum(margins)/len(margins))/2
+                    rows.append({"Partner":partner,"Scramble / 9":averages["scramble"],
+                        "Alternate / 9":averages["alt"],"Combined / 18":sum(averages.values())})
+                partners_table = pd.DataFrame(rows).sort_values("Combined / 18",ascending=False)
+                best_partner = partners_table.iloc[0]
+                st.markdown(f'<div class="inv-section"><span>HIGHEST PROJECTED COMBINED POINTS</span><strong>{escape(str(best_partner["Partner"]))}</strong><span>{best_partner["Combined / 18"]:.1f} / 18 · Scramble {best_partner["Scramble / 9"]:.1f} · Alt shot {best_partner["Alternate / 9"]:.1f}</span></div>',unsafe_allow_html=True)
+                st.caption("Based on expected points across both locked team rounds, averaged over all possible opposing pairs in the remaining field.")
+                with st.expander("Compare all potential partners"):
+                    st.dataframe(partners_table.round(2),hide_index=True,width="stretch")
+                    st.caption("This is a field-wide individual comparison, not a full team recommendation or a measure of personal chemistry.")
         elif section == "Team draft":
             st.markdown("#### Practice the snake draft")
             with st.expander("Draft setup · captains, approaches and first pick", expanded=False):
