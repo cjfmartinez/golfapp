@@ -747,7 +747,7 @@ def run_full_tournament(handicaps, consistency=None, *, captains=None, teams=Non
 # Scoped responsive header: no global overrides to Streamlit widgets.
 st.markdown("""
 <style>
-.block-container { max-width: 1150px; padding-top: 2rem; padding-bottom: 4rem; }
+.block-container { max-width: 1150px; padding-top: 4.5rem; padding-bottom: 4rem; }
 .inv-header { display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; box-sizing:border-box; width:100%; background:#123C2C; color:#F7F3E9; border:1px solid #BDA46A; border-radius:10px; padding:.95rem .5rem; margin:0 auto .25rem; }
 .inv-header .inv-title { display:block; width:100%; text-align:center; color:#F7F3E9; font-family:Georgia,serif; font-size:clamp(1.65rem,4.5vw,2.5rem); font-weight:600; line-height:1.1; letter-spacing:.025em; padding-left:.025em; margin:0; }
 .inv-header .inv-wordmark { display:block; width:100%; text-align:center; color:#DEC58C; font-family:Georgia,serif; font-size:clamp(.9rem,3vw,1.25rem); letter-spacing:.15em; padding-left:.15em; line-height:1.2; margin:.25rem 0 .4rem; }
@@ -775,7 +775,7 @@ st.markdown("""
 .inv-team li { padding:.25rem 0; border-bottom:1px solid #E9E2D2; overflow-wrap:anywhere; }
 .inv-team li:last-child { border:0; }
 @media(max-width:600px) {
- .block-container { padding:.6rem .75rem 3rem; }
+ .block-container { padding:4.5rem .75rem 3rem; }
  .inv-header { padding:.65rem .35rem; }
  .inv-header .inv-tagline { display:none; }
  [data-testid="stTabs"] [role="tab"] { padding:.5rem .15rem; }
@@ -813,6 +813,18 @@ st.markdown("""
 }
 [class*="st-key-war_tile_"] { background:#E6EBDD; border-radius:9px; }
 [class*="st-key-war_tile_Singles"] { background:#E4D3A8; }
+[class*="st-key-player_tile_"] {background:#FFFDF7;border-radius:8px;}
+[class*="st-key-player_tile_"] button {min-height:3rem; color:#123C2C; font-weight:600;}
+[class*="st-key-player_tile_"] [data-testid="stCaptionContainer"] {text-align:center;}
+.st-key-player_editor [data-baseweb="slider"] [role="slider"] {width:24px;height:24px;}
+.st-key-player_editor [data-baseweb="slider"] {padding:1rem .4rem;}
+@media(max-width:600px) {
+ [data-testid="stHorizontalBlock"]:has([class*="st-key-player_tile_"]) {flex-wrap:nowrap!important;gap:.35rem!important;}
+ [data-testid="stHorizontalBlock"]:has([class*="st-key-player_tile_"]) > [data-testid="stColumn"] {flex:1 1 0!important;min-width:0!important;width:0!important;}
+ [class*="st-key-player_tile_"] button {padding:.35rem .2rem;min-height:3.2rem;}
+ [class*="st-key-player_tile_"] button p {font-size:.86rem;}
+ [class*="st-key-player_tile_"] [data-testid="stCaptionContainer"] p {font-size:.7rem;}
+}
 </style>
 <div class="inv-header">
 <div class="inv-title" role="heading" aria-level="1">INSERTION</div>
@@ -893,39 +905,82 @@ simulator, analysis, war_room, balance = st.tabs([
 with simulator:
     existing = st.session_state.get("baseline_scenario")
     show_setup = not existing or st.session_state.get("sim_show_setup", False)
+    entry = st.session_state.get("sim_entry")
+    defaults = list(DEFAULT_PLAYERS.items())
+    roster = st.session_state.setdefault("roster_confirmed_v3", {})
+    for i,(name,hcp) in enumerate(defaults):
+        roster.setdefault(i,(name,hcp,DEFAULT_SCORING_STYLES.get(name,"Balanced")))
+    for i,(name,hcp,style) in list(roster.items()):
+        roster[i]=(name,int(round(hcp)),LEGACY_SCORING_STYLES.get(style,style))
     if existing and not show_setup:
         st.success("Tournament generated! Your results are ready below.")
         if st.button("Edit players or captains", key="sim_edit_setup", width="stretch"):
             st.session_state["sim_show_setup"] = True
+            st.session_state["sim_entry"] = None
             st.rerun()
-    if show_setup:
-        if existing and st.button("Return to saved results", key="sim_close_setup"):
+    if show_setup and existing:
+        if st.button("Return to saved results", key="sim_close_setup"):
             st.session_state["sim_show_setup"] = False
+            st.session_state.pop("roster_edit_v3",None)
             st.rerun()
-        roster = st.session_state.setdefault("roster_confirmed_v3", {})
-        defaults = list(DEFAULT_PLAYERS.items())
-        for i, (name, hcp, style) in list(roster.items()):
-            if style in LEGACY_SCORING_STYLES:
-                roster[i] = (name, hcp, LEGACY_SCORING_STYLES[style])
-        pending = [i for i in range(len(defaults)) if i not in roster]
-        confirmed_count = len(roster)
-        edit_idx = st.session_state.get("roster_edit_v3")
+    if show_setup and entry is None:
+        section_heading("Want to see how it could play out?", "Explore possible teams, matchups and outcomes before we tee off.")
+        if st.button("Start with captains →",type="primary",width="stretch",key="sim_entry_captains"):
+            st.session_state["sim_entry"]="captains"
+            st.rerun()
+        st.caption("Choose captains or simulate an election using the current player ratings.")
+        if st.button("Fine-tune the players →",width="stretch",key="sim_entry_players"):
+            st.session_state["sim_entry"]="players"
+            st.rerun()
+        st.caption("Adjust the player ratings and scoring styles before simulating.")
+        st.info("Explore possibilities, not predetermined teams. At the Invitational, golfers vote for captains, captains draft teams and choose matchups, and the competition is decided on the course.")
+    if show_setup and entry == "players":
+        edit_idx=st.session_state.get("roster_edit_v3")
         if edit_idx not in roster:
-            edit_idx = None
-        active_idx = edit_idx if edit_idx is not None else (pending[0] if pending else None)
-        if pending or edit_idx is not None:
-            section_heading("Step 1 · Confirm the players", "Review each golfer's handicap and hole-to-hole scoring style.")
-            st.progress(confirmed_count / len(defaults), text=f"{confirmed_count} of 12 golfers confirmed")
-        if active_idx is not None:
-            p, h = defaults[active_idx]
-            saved = roster.get(active_idx, (p, float(h), DEFAULT_SCORING_STYLES.get(p, "Balanced")))
-            revision = st.session_state.get("roster_revision_v3", 0)
-            widget_key = f"roster_v3_{active_idx}_{revision}"
-            with st.container(border=True):
-                st.markdown(f'<div class="inv-section"><span>{"EDIT CONFIRMED GOLFER" if edit_idx is not None else f"GOLFER {active_idx+1} OF 12"}</span><strong>{escape(saved[0])}</strong></div>', unsafe_allow_html=True)
-                name = st.text_input("Player name", value=saved[0], key=widget_key+"_name")
-                handicap = st.slider("What is their handicap?", min_value=-10.0, max_value=54.0,
-                    value=float(saved[1]), step=0.1, format="%.1f", key=widget_key+"_hcp")
+            section_heading("The Invitational field", "12 golfers · Ranked by handicap · Tap a player to edit.")
+            ordered=sorted(roster,key=lambda i:roster[i][1])
+            for start in range(0,len(ordered),3):
+                cols=st.columns(3,gap="small")
+                for col,i in zip(cols,ordered[start:start+3]):
+                    name,hcp,style=roster[i]
+                    changed=roster[i]!=(defaults[i][0],defaults[i][1],DEFAULT_SCORING_STYLES.get(defaults[i][0],"Balanced"))
+                    with col:
+                        with st.container(border=True,key=f"player_tile_{i}"):
+                            if st.button(f"{name}  ·  {hcp} HCP"+(" ✓" if changed else ""),width="stretch",key=f"player_open_{i}"):
+                                st.session_state["roster_edit_v3"]=i
+                                st.session_state["roster_revision_v3"]=st.session_state.get("roster_revision_v3",0)+1
+                                st.rerun()
+                            st.caption(style)
+            if st.button("Continue to captain selection →",type="primary",width="stretch",key="players_continue"):
+                st.session_state["sim_entry"]="captains"
+                st.rerun()
+            with st.expander("Player field options"):
+                if st.button("Reset all player ratings",key="players_reset"):
+                    st.session_state["roster_confirmed_v3"]={}
+                    st.rerun()
+            if st.button("← Back to simulator choices",key="players_back",width="stretch"):
+                st.session_state["sim_entry"]=None
+                st.rerun()
+        else:
+            active_idx=edit_idx
+            saved=roster[active_idx]
+            revision=st.session_state.get("roster_revision_v3",0)
+            widget_key=f"roster_v4_{active_idx}_{revision}"
+            if st.button("← All golfers",key="player_back",width="stretch"):
+                st.session_state.pop("roster_edit_v3",None)
+                st.rerun()
+            with st.container(border=True,key="player_editor"):
+                section_heading(saved[0],"Player profile")
+                with st.expander("Edit player name"):
+                    name=st.text_input("Player name",value=saved[0],key=widget_key+"_name")
+                hkey=widget_key+"_hcp"
+                st.session_state.setdefault(hkey,int(saved[1]))
+                st.markdown("**What is their handicap?**")
+                minus,display,plus=st.columns([1,2,1])
+                minus.button("− 1",key=widget_key+"_minus",width="stretch",on_click=lambda:st.session_state.update({hkey:max(-10,st.session_state[hkey]-1)}))
+                display.markdown(f"<div style='text-align:center;font-size:2rem;font-weight:600;color:#123C2C'>{st.session_state[hkey]}</div>",unsafe_allow_html=True)
+                plus.button("+ 1",key=widget_key+"_plus",width="stretch",on_click=lambda:st.session_state.update({hkey:min(54,st.session_state[hkey]+1)}))
+                handicap=st.slider("Handicap",min_value=-10,max_value=54,step=1,key=hkey,label_visibility="collapsed")
                 st.markdown(f"**Think roughly {72+handicap:g} on a good round at a par-72 course.**")
                 st.caption("Handicap reflects scoring potential, not average score. Use your best estimate if they don't have an official handicap.")
                 level = st.selectbox("How do they score from hole to hole?", list(CONSISTENCY_LEVELS),
@@ -961,57 +1016,40 @@ with simulator:
                     for label, explanation in guidance.items():
                         st.markdown(f"**{label}:** {explanation}")
                     st.caption("Round-to-round consistency is separate and is not currently modeled independently.")
-                if st.button("Save changes" if edit_idx is not None else "Confirm & next golfer",
-                    type="primary", width="stretch", key=widget_key+"_confirm"):
-                    cleaned = name.strip()
-                    reserved = {row[0].casefold() for i,row in roster.items() if i != active_idx}
-                    reserved.update(defaults[i][0].casefold() for i in pending if i != active_idx)
+                if st.button("Save player",type="primary",width="stretch",key=widget_key+"_confirm"):
+                    cleaned=name.strip()
+                    reserved={row[0].casefold() for i,row in roster.items() if i!=active_idx}
                     if not cleaned or cleaned.casefold() in reserved:
-                        st.error("Enter a unique, non-empty name. Names of unconfirmed golfers are reserved too.")
+                        st.error("Enter a unique, non-empty name.")
                     else:
-                        roster[active_idx] = (cleaned, handicap, level)
-                        st.session_state.pop("roster_edit_v3", None)
-                        st.session_state["roster_revision_v3"] = revision+1
+                        roster[active_idx]=(cleaned,handicap,level)
+                        st.session_state.pop("roster_edit_v3",None)
                         st.rerun()
-                if edit_idx is not None and st.button("Cancel edit", key="roster_cancel_v2"):
-                    st.session_state.pop("roster_edit_v3", None)
-                    st.session_state["roster_revision_v3"] = revision+1
+                if st.button("Cancel edit",width="stretch",key=widget_key+"_cancel"):
+                    st.session_state.pop("roster_edit_v3",None)
                     st.rerun()
-        if pending and edit_idx is None:
-            if st.button("Accept remaining defaults", key="roster_accept_v2"):
-                for i in pending:
-                    p,h = defaults[i]
-                    roster[i] = (p,float(h),DEFAULT_SCORING_STYLES.get(p,"Balanced"))
-                st.session_state["roster_revision_v3"] = st.session_state.get("roster_revision_v3",0)+1
-                st.rerun()
-        if roster:
-            with st.expander(f"{'✓ Step 1 complete · 12 golfers' if not pending else f'Confirmed golfers ({confirmed_count}/12)'} · review or edit", expanded=False):
-                for i in sorted(roster):
-                    name,h,level = roster[i]
-                    st.markdown(f"**{escape(name)}** · {h:g} HCP · {level}")
-                    if st.button("Edit "+name, key=f"roster_edit_button_v2_{i}"):
-                        st.session_state["roster_edit_v3"] = i
-                        st.session_state["roster_revision_v3"] = st.session_state.get("roster_revision_v3",0)+1
-                        st.rerun()
-                if st.button("Reset player field", key="roster_reset_v2"):
-                    st.session_state["roster_confirmed_v3"] = {}
-                    st.session_state.pop("roster_edit_v3", None)
-                    st.session_state["roster_revision_v3"] = st.session_state.get("roster_revision_v3",0)+1
-                    st.rerun()
-        roster_rows = [roster[i] for i in sorted(roster)]
-        names = [row[0] for row in roster_rows]
-        valid = len(names) == 12 and len(set(n.casefold() for n in names)) == 12 and all(names) and edit_idx is None
-        custom_handicaps = {name: h for name, h, _ in roster_rows} if valid else {}
-        custom_consistency = {name: CONSISTENCY_LEVELS[level] for name, _, level in roster_rows} if valid else {}
+    if show_setup and entry == "captains":
+        if st.button("← Back to simulator choices",key="captains_back",width="stretch"):
+            st.session_state["sim_entry"]=None
+            st.rerun()
+        roster_rows=[roster[i] for i in sorted(roster,key=lambda i:roster[i][1])]
+        names=[row[0] for row in roster_rows]
+        valid=len(names)==12 and len(set(n.casefold() for n in names))==12 and all(names)
+        custom_handicaps={name:h for name,h,_ in roster_rows}
+        custom_consistency={name:CONSISTENCY_LEVELS[level] for name,_,level in roster_rows}
+        st.caption("12 golfers ready · Current player ratings")
+        if st.button("Review or edit players",key="captains_review_players",width="stretch"):
+            st.session_state["sim_entry"]="players"
+            st.rerun()
         selected_captains = None
         draft_first = "A"
         profile_a = profile_b = "Balanced"
         if valid:
-            section_heading("Step 2 · Choose captains", "Select captains or simulate an election.")
+            section_heading("Choose captains", "Explore a simulated election or choose the captains yourself.")
             selection = st.radio("How should captains be selected?", ["Simulated election", "Choose captains"], horizontal=True, key="setup_election_v2")
             if selection == "Choose captains":
-                captain_a = st.selectbox("Team A captain", names, key="setup_captain_a_v2")
-                captain_b = st.selectbox("Team B captain", [p for p in names if p != captain_a], key="setup_captain_b_v2_"+captain_a)
+                captain_a = st.selectbox("Team A captain", names, key="setup_captain_a_v4_"+repr(names))
+                captain_b = st.selectbox("Team B captain", [p for p in names if p != captain_a], key="setup_captain_b_v4_"+repr(names)+captain_a)
                 selected_captains = [captain_a, captain_b]
             with st.expander("Optional · Draft order and captain strategies"):
                 draft_first = st.selectbox("First team-draft pick", ["A", "B"], key="setup_draft_first_v2")
@@ -1019,7 +1057,7 @@ with simulator:
                 profile_b = st.selectbox("Team B strategy", PROFILE_NAMES, index=1, key="setup_profile_b_v2")
                 st.caption("Strategy influences roster drafting and the shared scramble/alternate-shot pairing selection. Singles still use expected points.")
         else:
-            st.caption("Confirm all 12 golfers to continue to captain selection.")
+            st.error("Player names must be unique and non-empty.")
         if valid and st.button("Generate tournament", type="primary", width="stretch", key="generate_tournament"):
             settings = {"handicaps": custom_handicaps.copy(), "consistency": custom_consistency.copy(),
                         "captains": selected_captains, "draft_first": draft_first,
@@ -1033,11 +1071,12 @@ with simulator:
             st.session_state["analysis_runs"] = []
             st.session_state.pop("balance_result", None)
             st.session_state["sim_show_setup"] = False
+            st.session_state["sim_entry"] = "captains"
             st.rerun()
     baseline = st.session_state.get("baseline_scenario")
     if baseline:
         data = baseline["data"]
-        if show_setup and (custom_handicaps != baseline["settings"]["handicaps"] or
+        if show_setup and entry == "captains" and (custom_handicaps != baseline["settings"]["handicaps"] or
             custom_consistency != baseline["settings"]["consistency"] or
             selected_captains != baseline["settings"]["captains"] or
             draft_first != baseline["settings"]["draft_first"] or
