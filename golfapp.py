@@ -813,17 +813,20 @@ st.markdown("""
 }
 [class*="st-key-war_tile_"] { background:#E6EBDD; border-radius:9px; }
 [class*="st-key-war_tile_Singles"] { background:#E4D3A8; }
-[class*="st-key-player_tile_"] {background:#FFFDF7;border-radius:8px;}
-[class*="st-key-player_tile_"] button {min-height:3rem; color:#123C2C; font-weight:600;}
-[class*="st-key-player_tile_"] [data-testid="stCaptionContainer"] {text-align:center;}
+[class*="st-key-player_tile_"] button {background:#FFFDF7!important;border:1px solid #D9CEB7!important;border-radius:10px!important;min-height:9.1rem;padding:.55rem .2rem;display:flex;align-items:center;justify-content:center;color:#123C2C!important;}
+[class*="st-key-player_tile_"] button [data-testid="stMarkdownContainer"] {width:100%;text-align:center;}
+[class*="st-key-player_tile_"] button p {text-align:center;font-size:.8rem;line-height:1.25;color:#354C3D;margin:0;overflow-wrap:anywhere;}
+[class*="st-key-player_tile_"] button strong:first-child {display:inline-flex;align-items:center;justify-content:center;width:2.35rem;height:2.35rem;border-radius:50%;background:#123C2C;color:#DEC58C;font-family:Georgia,serif;font-size:1.1rem;line-height:1;margin:0 0 .3rem;}
+[class*="st-key-player_tile_"] button strong:not(:first-child) {display:inline-block;font-size:1.6rem;color:#123C2C;line-height:1.1;margin:.25rem 0 .05rem;}
+[class*="st-key-player_tile_"][class*="_edited"] button {background:#E6EBDD!important;border-color:#A98945!important;}
+[class*="st-key-player_tile_"] button:hover,[class*="st-key-player_tile_"] button:focus-visible {border-color:#A98945!important;outline:1px solid #A98945;}
 .st-key-player_editor [data-baseweb="slider"] [role="slider"] {width:24px;height:24px;}
 .st-key-player_editor [data-baseweb="slider"] {padding:1rem .4rem;}
 @media(max-width:600px) {
- [data-testid="stHorizontalBlock"]:has([class*="st-key-player_tile_"]) {flex-wrap:nowrap!important;gap:.35rem!important;}
+ [data-testid="stHorizontalBlock"]:has([class*="st-key-player_tile_"]) {flex-wrap:nowrap!important;gap:.4rem!important;}
  [data-testid="stHorizontalBlock"]:has([class*="st-key-player_tile_"]) > [data-testid="stColumn"] {flex:1 1 0!important;min-width:0!important;width:0!important;}
- [class*="st-key-player_tile_"] button {padding:.35rem .2rem;min-height:3.2rem;}
- [class*="st-key-player_tile_"] button p {font-size:.86rem;}
- [class*="st-key-player_tile_"] [data-testid="stCaptionContainer"] p {font-size:.7rem;}
+ [class*="st-key-player_tile_"] button {padding:.5rem .15rem;min-height:9.1rem;}
+ [class*="st-key-player_tile_"] button p {font-size:.75rem;}
 }
 .inv-rules-heading {font-size:.76rem;letter-spacing:.09em;color:#123C2C;font-weight:700;margin:.35rem 0 .45rem;text-align:left;}
 .inv-start-title {text-align:center;margin:.1rem 0 .65rem;}
@@ -997,12 +1000,15 @@ with simulator:
                     name,hcp,style=roster[i]
                     changed=roster[i]!=(defaults[i][0],defaults[i][1],DEFAULT_SCORING_STYLES.get(defaults[i][0],"Balanced"))
                     with col:
-                        with st.container(border=True,key=f"player_tile_{i}"):
-                            if st.button(f"{name}  ·  {hcp} HCP"+(" ✓" if changed else ""),width="stretch",key=f"player_open_{i}"):
+                        initials="".join(part[0].upper() for part in name.split()[:2])
+                        # Escape Markdown punctuation in editable names.
+                        safe_name="".join("\\"+ch if ch in "\\`*_{}[]()#+-.!|~" else ch for ch in name)
+                        label=f"**{initials}**  \n{safe_name}  \n**{hcp}**  \nHCP  \n{style}"+(" ✓" if changed else "")
+                        with st.container(key=f"player_tile_{i}"+("_edited" if changed else "")):
+                            if st.button(label,width="stretch",key=f"player_open_{i}"):
                                 st.session_state["roster_edit_v3"]=i
                                 st.session_state["roster_revision_v3"]=st.session_state.get("roster_revision_v3",0)+1
                                 st.rerun()
-                            st.caption(style)
             if st.button("Continue to captain selection →",type="primary",width="stretch",key="players_continue"):
                 st.session_state["sim_entry"]="captains"
                 st.rerun()
