@@ -64,8 +64,8 @@ def get_strategy():
 # Default Players
 DEFAULT_PLAYERS = {
     "Trent": 10, "Jordan": 10, "Aaron": 15, "Tony": 18,
-    "Frank": 20, "Cameron": 32, "Carlos": 30, "Jeff": 30,
-    "Willis": 25, "Bo": 30, "Bromley": 8, "Tony's Friend": 20
+    "Frank": 20, "Gus": 20, "Erik": 20, "Willis": 25,
+    "Carlos": 30, "Jeff": 30, "Bo": 30, "Cameron": 32
 }
 VOTER_MODES = ["Rational", "Reverse", "Chaotic", "Random"]
 HOLES_PER_MATCH = 9
@@ -902,14 +902,14 @@ with simulator:
         if existing and st.button("Return to saved results", key="sim_close_setup"):
             st.session_state["sim_show_setup"] = False
             st.rerun()
-        roster = st.session_state.setdefault("roster_confirmed_v2", {})
+        roster = st.session_state.setdefault("roster_confirmed_v3", {})
         defaults = list(DEFAULT_PLAYERS.items())
         for i, (name, hcp, style) in list(roster.items()):
             if style in LEGACY_SCORING_STYLES:
                 roster[i] = (name, hcp, LEGACY_SCORING_STYLES[style])
         pending = [i for i in range(len(defaults)) if i not in roster]
         confirmed_count = len(roster)
-        edit_idx = st.session_state.get("roster_edit_v2")
+        edit_idx = st.session_state.get("roster_edit_v3")
         if edit_idx not in roster:
             edit_idx = None
         active_idx = edit_idx if edit_idx is not None else (pending[0] if pending else None)
@@ -919,8 +919,8 @@ with simulator:
         if active_idx is not None:
             p, h = defaults[active_idx]
             saved = roster.get(active_idx, (p, float(h), DEFAULT_SCORING_STYLES.get(p, "Balanced")))
-            revision = st.session_state.get("roster_revision_v2", 0)
-            widget_key = f"roster_v2_{active_idx}_{revision}"
+            revision = st.session_state.get("roster_revision_v3", 0)
+            widget_key = f"roster_v3_{active_idx}_{revision}"
             with st.container(border=True):
                 st.markdown(f'<div class="inv-section"><span>{"EDIT CONFIRMED GOLFER" if edit_idx is not None else f"GOLFER {active_idx+1} OF 12"}</span><strong>{escape(saved[0])}</strong></div>', unsafe_allow_html=True)
                 name = st.text_input("Player name", value=saved[0], key=widget_key+"_name")
@@ -970,19 +970,19 @@ with simulator:
                         st.error("Enter a unique, non-empty name. Names of unconfirmed golfers are reserved too.")
                     else:
                         roster[active_idx] = (cleaned, handicap, level)
-                        st.session_state.pop("roster_edit_v2", None)
-                        st.session_state["roster_revision_v2"] = revision+1
+                        st.session_state.pop("roster_edit_v3", None)
+                        st.session_state["roster_revision_v3"] = revision+1
                         st.rerun()
                 if edit_idx is not None and st.button("Cancel edit", key="roster_cancel_v2"):
-                    st.session_state.pop("roster_edit_v2", None)
-                    st.session_state["roster_revision_v2"] = revision+1
+                    st.session_state.pop("roster_edit_v3", None)
+                    st.session_state["roster_revision_v3"] = revision+1
                     st.rerun()
         if pending and edit_idx is None:
             if st.button("Accept remaining defaults", key="roster_accept_v2"):
                 for i in pending:
                     p,h = defaults[i]
                     roster[i] = (p,float(h),DEFAULT_SCORING_STYLES.get(p,"Balanced"))
-                st.session_state["roster_revision_v2"] = st.session_state.get("roster_revision_v2",0)+1
+                st.session_state["roster_revision_v3"] = st.session_state.get("roster_revision_v3",0)+1
                 st.rerun()
         if roster:
             with st.expander(f"{'✓ Step 1 complete · 12 golfers' if not pending else f'Confirmed golfers ({confirmed_count}/12)'} · review or edit", expanded=False):
@@ -990,13 +990,13 @@ with simulator:
                     name,h,level = roster[i]
                     st.markdown(f"**{escape(name)}** · {h:g} HCP · {level}")
                     if st.button("Edit "+name, key=f"roster_edit_button_v2_{i}"):
-                        st.session_state["roster_edit_v2"] = i
-                        st.session_state["roster_revision_v2"] = st.session_state.get("roster_revision_v2",0)+1
+                        st.session_state["roster_edit_v3"] = i
+                        st.session_state["roster_revision_v3"] = st.session_state.get("roster_revision_v3",0)+1
                         st.rerun()
                 if st.button("Reset player field", key="roster_reset_v2"):
-                    st.session_state["roster_confirmed_v2"] = {}
-                    st.session_state.pop("roster_edit_v2", None)
-                    st.session_state["roster_revision_v2"] = st.session_state.get("roster_revision_v2",0)+1
+                    st.session_state["roster_confirmed_v3"] = {}
+                    st.session_state.pop("roster_edit_v3", None)
+                    st.session_state["roster_revision_v3"] = st.session_state.get("roster_revision_v3",0)+1
                     st.rerun()
         roster_rows = [roster[i] for i in sorted(roster)]
         names = [row[0] for row in roster_rows]
