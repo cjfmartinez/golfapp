@@ -844,12 +844,31 @@ st.markdown("""
  [class*="st-key-entry_tile_"] button p {font-size:.78rem;}
  .inv-entry-copy {min-height:6.2rem;}
 }
+.inv-header.inv-masthead {background:transparent;border:0;border-radius:0;padding:.45rem .5rem .7rem;margin:0 auto .15rem;color:#123C2C;}
+.inv-masthead .inv-title {color:#123C2C;}
+.inv-masthead .inv-wordmark {color:#80642F;}
+.inv-masthead .inv-location {color:#354C3D;}
+.inv-masthead .inv-tagline {color:#354C3D;}
+.inv-masthead .inv-rules-heading {width:100%;text-align:center;border-top:1px solid #CBBE9F;margin:.8rem 0 0;padding:.55rem 0 0;letter-spacing:.11em;color:#6D644F;font-size:.72rem;}
+.inv-summary {background:#EEE9DE;border:1px solid #D9CEB7;border-radius:8px;padding:.55rem .55rem .45rem;color:#354C3D;}
+.inv-summary .inv-meta {font-size:.74rem;}
+.inv-summary .inv-key div,.inv-summary .inv-key div:last-child {background:transparent;border-radius:0;}
+.inv-summary .inv-key div + div {border-left:1px solid #D2C8B4;}
+.inv-summary .inv-key strong {font-size:clamp(.9rem,3.7vw,1.2rem);color:#354C3D;}
+.inv-summary .inv-key .inv-round-points {color:#6D644F;font-size:.8rem;}
+.inv-summary .inv-hole {color:#6D644F;}
+.inv-summary .inv-hole strong {color:#354C3D;}
+.inv-start-title {margin:.6rem 0 .75rem;}
+@media(max-width:600px) {
+ .inv-header.inv-masthead {padding:.35rem .25rem .35rem;}
+ .inv-masthead .inv-rules-heading {margin:.6rem 0 0;padding:.45rem 0 0;}
+}
 </style>
-<div class="inv-header">
+<div class="inv-header inv-masthead">
 <div class="inv-title" role="heading" aria-level="1">INSERTION</div>
 <div class="inv-wordmark">INVITATIONAL</div>
 <div class="inv-location">MESQUITE, NEVADA · 2027</div>
-<div class="inv-tagline">Explore the field. Build your team. Find your edge.</div>
+<div class="inv-rules-heading">TOURNAMENT FORMAT &amp; RULES</div>
 </div>
 """, unsafe_allow_html=True)
 
@@ -877,8 +896,7 @@ def show_team_cards(team_a, team_b, captains=None, handicaps=None):
     st.markdown('<div class="inv-teams">'+"".join(cards)+"</div>",unsafe_allow_html=True)
 
 st.markdown("""
-<div class="inv-rules-heading">TOURNAMENT FORMAT &amp; RULES</div>
-<div class="inv-summary">
+<div class="inv-summary" aria-label="Tournament scoring reference">
 <div class="inv-meta">12 golfers · 2 teams of 6 · 27 holes each</div>
 <div class="inv-key">
 <div><span>ROUND 1</span><strong>Scramble</strong><span class="inv-round-points">27 pts</span></div>
