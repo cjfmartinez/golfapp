@@ -947,7 +947,7 @@ if not player_workspace:
 def go_to_tab(tab):
     st.session_state["invitational_active_tab"] = tab
 
-if not st.session_state.get("baseline_scenario") and st.session_state.get("sim_entry") is None:
+if player_workspace or (not st.session_state.get("baseline_scenario") and st.session_state.get("sim_entry") is None):
     st.markdown('<style>[data-testid="stTabs"] [role="tablist"], [data-testid="stTabs"] > [data-baseweb="tab-list"] {display:none!important;} [data-testid="stTabs"] [role="tabpanel"] {padding-top:0!important;} [data-testid="stTabs"] [data-baseweb="tab-panel"] {padding-top:0!important;} [data-testid="stTabs"] [role="tabpanel"] > div {padding-top:0!important;} [data-testid="stElementContainer"]:has(.inv-start-title) {margin-top:0!important;} [data-testid="stElementContainer"]:has(style):not(:has(.inv-header)) {display:none!important;}</style>',unsafe_allow_html=True)
     st.session_state["invitational_active_tab"]="Simulator"
 
@@ -1016,12 +1016,14 @@ with simulator:
                                 st.session_state["roster_edit_v3"]=i
                                 st.session_state["roster_revision_v3"]=st.session_state.get("roster_revision_v3",0)+1
                                 st.rerun()
-            if st.button("Continue to captain selection →",type="primary",width="stretch",key="players_continue"):
+            if st.button("Lock in players & choose captains →",type="primary",width="stretch",key="players_continue"):
+                st.session_state["sim_players_locked"]=True
                 st.session_state["sim_entry"]="captains"
                 st.rerun()
             with st.expander("Player field options"):
                 if st.button("Reset all player ratings",key="players_reset"):
                     st.session_state["roster_confirmed_v3"]={}
+                    st.session_state.pop("sim_players_locked",None)
                     st.rerun()
             if st.button("← Back to simulator choices",key="players_back",width="stretch"):
                 st.session_state["sim_entry"]=None
@@ -1088,6 +1090,7 @@ with simulator:
                         st.error("Enter a unique, non-empty name.")
                     else:
                         roster[active_idx]=(cleaned,handicap,level)
+                        st.session_state.pop("sim_players_locked",None)
                         st.session_state.pop("roster_edit_v3",None)
                         st.rerun()
                 if st.button("Cancel edit",width="stretch",key=widget_key+"_cancel"):
@@ -1102,7 +1105,10 @@ with simulator:
         valid=len(names)==12 and len(set(n.casefold() for n in names))==12 and all(names)
         custom_handicaps={name:h for name,h,_ in roster_rows}
         custom_consistency={name:CONSISTENCY_LEVELS[level] for name,_,level in roster_rows}
-        st.caption("12 golfers ready · Current player ratings")
+        if st.session_state.get("sim_players_locked"):
+            st.caption("✓ All 12 player ratings locked in for this simulation")
+        else:
+            st.caption("12 golfers ready · Current player ratings")
         if st.button("Review or edit players",key="captains_review_players",width="stretch"):
             st.session_state["sim_entry"]="players"
             st.rerun()
