@@ -994,6 +994,10 @@ st.markdown("""
  .st-key-singles_picker [data-testid="stHorizontalBlock"] {flex-wrap:nowrap!important;gap:.4rem!important;}
  .st-key-singles_picker [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {flex:1 1 0!important;min-width:0!important;width:0!important;}
 }
+[class*="st-key-election_method_"] button {background:#E6EBDD!important;color:#123C2C!important;border:1px solid #B8C4B3!important;border-radius:9px;min-height:5.5rem;width:100%;}
+[class*="st-key-election_method_"] button p {color:#123C2C;}
+[class*="st-key-election_method_"][class*="_selected"] button {background:#123C2C!important;border-color:#BDA46A!important;color:#FFFDF7!important;}
+[class*="st-key-election_method_"][class*="_selected"] button p {color:#FFFDF7;}
 </style>
 """ + ("" if player_workspace or st.session_state.get("baseline_scenario") else """
 <div class="inv-header inv-masthead">
@@ -1114,6 +1118,8 @@ with simulator:
                             st.session_state["sim_entry"]=value
                             st.session_state["sim_captain_origin"]="home" if value=="captains" else "players"
                             st.session_state.pop("sim_captain_setup",None)
+                            st.session_state.pop("sim_election_method",None)
+                            st.session_state["sim_captain_manual"]=False
                             st.session_state.pop("sim_entry_highlight",None)
                         else:
                             st.session_state["sim_entry_highlight"]=value
@@ -1144,6 +1150,8 @@ with simulator:
                     st.session_state["sim_players_locked"]=True
                     st.session_state["sim_captain_origin"]="players"
                     st.session_state.pop("sim_captain_setup",None)
+                    st.session_state.pop("sim_election_method",None)
+                    st.session_state["sim_captain_manual"]=False
                     st.session_state["sim_entry"]="captains"
                     st.rerun()
                 if st.button("← Back to simulator choices",key="players_back",width="stretch"):
@@ -1240,23 +1248,29 @@ with simulator:
                 section_heading("Choose captains","Elect two captains before drafting the teams.")
                 st.caption("12 golfers ready · "+("Player ratings locked in" if st.session_state.get("sim_players_locked") else "Using current player ratings"))
                 manual=st.session_state.get("sim_captain_manual",False)
-                if not manual:
+                if not manual and not captain_setup:
+                    method=st.session_state.get("sim_election_method")
                     left,right=st.columns(2,gap="small")
-                    with left:
-                        if st.button("**Simulate election**  \nLet the model cast 12 ballots.",width="stretch",key="captain_elect",type="primary"):
+                    for col,value,title,description in (
+                        (left,"simulate","Simulate election","Let the model cast 12 ballots."),
+                        (right,"manual","Choose captains","Select two golfers yourself.")
+                    ):
+                        with col:
+                            with st.container(key="election_method_"+value+("_selected" if method==value else "_neutral")):
+                                if st.button(f"**{title}**  \n{description}",width="stretch",key="election_choose_"+value):
+                                    st.session_state["sim_election_method"]=value
+                                    st.rerun()
+                    if st.button("Confirm election method →",type="primary",width="stretch",disabled=method not in ("simulate","manual"),key="election_confirm"):
+                        st.session_state.pop("sim_draft_preview",None)
+                        if method=="simulate":
                             captains,votes=vote_for_captains(assign_voter_modes(names),custom_handicaps)
                             st.session_state["sim_captain_setup"]={"field":field_signature,"captains":captains,"votes":votes,"first":random.choice(["A","B"])}
-                            st.session_state.pop("sim_draft_preview",None)
                             st.session_state["sim_captain_manual"]=False
-                            st.rerun()
-                    with right:
-                        if st.button("**Choose captains**  \nSelect two golfers yourself.",width="stretch",key="captain_manual"):
+                        else:
                             st.session_state["sim_captain_manual"]=True
-                            st.session_state.pop("sim_captain_setup",None)
-                            st.session_state.pop("sim_draft_preview",None)
-                            st.session_state["sim_captain_choices"]={"field":field_signature,"names":list(captain_setup["captains"]) if captain_setup else []}
-                            st.rerun()
-                else:
+                            st.session_state["sim_captain_choices"]={"field":field_signature,"names":[]}
+                        st.rerun()
+                elif manual:
                     selection=st.session_state.get("sim_captain_choices")
                     if not selection or selection["field"]!=field_signature:
                         selection={"field":field_signature,"names":[]}
@@ -1293,6 +1307,7 @@ with simulator:
                     if st.button("← Change election method",width="stretch",key="sim_cancel_manual_captains"):
                         st.session_state["sim_captain_manual"]=False
                         st.session_state.pop("sim_captain_choices",None)
+                        st.session_state.pop("sim_election_method",None)
                         st.rerun()
                 if captain_setup:
                     selected_captains=captain_setup["captains"]
@@ -1309,6 +1324,11 @@ with simulator:
                             st.caption("Each of 12 simulated voters casts two votes using a randomly assigned voting approach. These are not actual ballots.")
                     if st.button("Lock in captains & draft teams →",type="primary",width="stretch",key="sim_to_draft"):
                         st.session_state["sim_entry"]="draft"
+                        st.rerun()
+                    if st.button("← Change election method",width="stretch",key="sim_change_election"):
+                        for key in ("sim_captain_setup","sim_captain_choices","sim_election_method","sim_draft_preview"):
+                            st.session_state.pop(key,None)
+                        st.session_state["sim_captain_manual"]=False
                         st.rerun()
                 if st.button("Review or edit players",key="captains_review_players",width="stretch"):
                     st.session_state["sim_entry"]="players"
