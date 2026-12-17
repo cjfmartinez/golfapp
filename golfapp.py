@@ -1275,6 +1275,71 @@ def team_cards_html(team_a, team_b, captains=None, handicaps=None):
     return '<div class="inv-teams">'+"".join(cards)+"</div>"
 
 
+def render_inline_matchups(editor, ta, tb, h, c, name_a, name_b, wk, players_per_side, labels, recommended_pairs):
+    """Render editable fixtures in place. Swaps preserve both rosters and draft slots."""
+    pairs=editor["pairs"]
+    selected=editor.get("selected")
+    if selected is not None:
+        mi,si,pi=selected
+        hint=f"Selected: {pairs[mi][si][pi]} · Tap a highlighted teammate"
+    else:
+        hint="Tap two teammates in different matchups to swap them."
+    st.html(f'<div class="inv-swap-status">{escape(hint)}</div>')
+    for i,(a,b) in enumerate(pairs,1):
+        label=labels[i-1]
+        if players_per_side==2:
+            scr=matchup_statistics(a,b,h,"scramble",c)
+            alt=matchup_statistics(a,b,h,"alt",c)
+            exp_a=9+(scr["exp_margin"]+alt["exp_margin"])/2
+            exp_b=18-exp_a
+        else:
+            stats=matchup_statistics(a,b,h,"singles",c)
+            exp_a=(9+stats["exp_margin"])/2
+            exp_b=9-exp_a
+        with st.container(key=f"pair_swap_card_{wk}_{i}",border=True,gap="small"):
+            st.html(f'<div class="inv-swap-match-label">{escape(label)}</div>')
+            left,right=st.columns(2,gap="small")
+            for col,si,team,pair,points,color in ((left,0,name_a,a,exp_a,"green"),(right,1,name_b,b,exp_b,"gold")):
+                with col:
+                    with st.container(key=f"pair_swap_panel_{wk}_{i}_{color}",gap="small"):
+                        st.html(f'<div class="inv-swap-team">{escape(team)}</div>')
+                        for pi,p in enumerate(pair):
+                            target=(i-1,si,pi)
+                            is_selected=editor["selected"]==target
+                            is_candidate=editor["selected"] is not None and editor["selected"][1]==si and editor["selected"][0]!=i-1
+                            style="selected" if is_selected else "candidate" if is_candidate else "normal"
+                            safe_name="".join("\\"+ch if ch in "\\`*_{}[]()#+-.!|~" else ch for ch in p)
+                            label=f"**{safe_name}** · {h[p]:g}"+(" ✓" if is_selected else "")
+                            with st.container(key=f"pair_swap_player_{wk}_{i}_{si}_{pi}_{style}"):
+                                if st.button(label,width="stretch",key=f"pair_swap_{wk}_{i}_{si}_{pi}"):
+                                    previous=editor["selected"]
+                                    if previous==target:
+                                        editor["selected"]=None
+                                    elif previous is None or previous[1]!=si or previous[0]==i-1:
+                                        editor["selected"]=target
+                                    else:
+                                        x,y,z=previous
+                                        updated=[[list(aa),list(bb)] for aa,bb in pairs]
+                                        updated[x][y][z],updated[i-1][si][pi]=updated[i-1][si][pi],updated[x][y][z]
+                                        new_pairs=[(tuple(aa),tuple(bb)) for aa,bb in updated]
+                                        validate_team_matchups(ta,tb,new_pairs,players_per_side)
+                                        editor["history"].append(list(pairs))
+                                        editor["pairs"]=new_pairs
+                                        editor["selected"]=None
+                                    st.rerun()
+            st.html(f'<div class="inv-swap-score-footer"><span>{exp_a:.1f} pts</span><small>PROJECTED</small><span>{exp_b:.1f} pts</span></div>')
+    if editor["history"] or editor.get("selected") is not None or pairs!=recommended_pairs:
+        with st.container(key="pair_inline_actions_"+wk):
+            left,right=st.columns(2,gap="small")
+            if left.button("Undo swap",width="stretch",disabled=not editor["history"],key="inline_undo_"+wk):
+                editor["pairs"]=editor["history"].pop()
+                editor["selected"]=None
+                st.rerun()
+            if right.button("Restore recommendations",width="stretch",disabled=pairs==recommended_pairs and editor.get("selected") is None,key="inline_restore_"+wk):
+                editor.update({"pairs":list(recommended_pairs),"selected":None,"history":[]})
+                st.rerun()
+
+
 def show_team_cards(team_a, team_b, captains=None, handicaps=None):
     st.markdown(team_cards_html(team_a,team_b,captains,handicaps),unsafe_allow_html=True)
 
@@ -1829,91 +1894,17 @@ with simulator:
         sides={"A":name_a,"B":name_b}
         wk=str(work["id"])
         if entry=="pairings":
-            # Keep the recommended fixtures intact and edit a separate copy.
-            # Each side is always a permutation of its original six golfers.
             recommended_pairs=[(tuple(a),tuple(b)) for a,b in work["pairs"]]
-            editor=work.setdefault("team_pair_editor",{"pairs":list(recommended_pairs),"active":False,"selected":None,"history":[]})
+            editor=work.setdefault("team_pair_editor",{"pairs":list(recommended_pairs),"selected":None,"history":[]})
             pairs=editor["pairs"]
             mode="Captain recommendations" if pairs==recommended_pairs else "Edit matchups"
-            editing=editor["active"]
-            if not editing:
-                section_heading("Rounds 1 & 2 · Team matchups","Review or adjust the three matchups before any scores are simulated. Partners and opponents stay locked for both rounds.")
-                with st.expander("Review drafted teams"):
-                    show_team_cards(ta,tb,settings["captains"],h)
-                left,right=st.columns(2,gap="small")
-                if left.button("Captain recommendations",type="primary" if mode=="Captain recommendations" else "secondary",width="stretch",key="pair_recommend_"+wk):
-                    editor.update({"pairs":list(recommended_pairs),"selected":None,"history":[],"active":False})
-                    st.rerun()
-                if right.button("Edit matchups",width="stretch",key="pair_edit_"+wk):
-                    editor["active"]=True
-                    st.rerun()
-            else:
-                st.markdown('<div class="inv-swap-heading"><small>ROUNDS 1 &amp; 2</small><h2>Edit matchups</h2><p>Tap two teammates in different matchups to swap them.</p></div>',unsafe_allow_html=True)
-                selected=editor["selected"]
-                if selected is not None:
-                    mi,si,pi=selected
-                    hint=f"Selected: {pairs[mi][si][pi]} · Tap a highlighted teammate"
-                else:
-                    hint="Tap a golfer to start a swap"
-                st.markdown(f'<div class="inv-swap-status">{escape(hint)}</div>',unsafe_allow_html=True)
-            for i,(a,b) in enumerate(pairs,1):
-                scr=matchup_statistics(a,b,h,"scramble",c)
-                alt=matchup_statistics(a,b,h,"alt",c)
-                exp_a=9+(scr["exp_margin"]+alt["exp_margin"])/2
-                exp_b=18-exp_a
-                def pair_panel(pair,team,points,color):
-                    names_html=" &amp; ".join(escape(p) for p in pair)
-                    hcp_html=" · ".join(f"{h[p]:g} HCP" for p in pair)
-                    return f'<div class="inv-pair-side {color}"><small>{escape(team)}</small><strong>{names_html}</strong><small>{hcp_html}</small><small>{points:.1f} projected pts</small></div>'
-                if not editing:
-                    st.markdown(f'<div class="inv-matchup inv-team-matchup"><small>MATCH {i}</small><div>{pair_panel(a,name_a,exp_a,"green")}<span>VS</span>{pair_panel(b,name_b,exp_b,"gold")}</div></div>',unsafe_allow_html=True)
-                else:
-                    with st.container(key=f"pair_swap_card_{wk}_{i}",border=True,gap="small"):
-                        st.html(f'<div class="inv-swap-match-label">MATCH {i}</div>')
-                        left,right=st.columns(2,gap="small")
-                        for col,si,team,pair,points,color in ((left,0,name_a,a,exp_a,"green"),(right,1,name_b,b,exp_b,"gold")):
-                            with col:
-                                with st.container(key=f"pair_swap_panel_{wk}_{i}_{color}",gap="small"):
-                                    st.html(f'<div class="inv-swap-team">{escape(team)}</div>')
-                                    for pi,p in enumerate(pair):
-                                        target=(i-1,si,pi)
-                                        is_selected=editor["selected"]==target
-                                        is_candidate=editor["selected"] is not None and editor["selected"][1]==si and editor["selected"][0]!=i-1
-                                        style="selected" if is_selected else "candidate" if is_candidate else "normal"
-                                        safe_name="".join("\\"+ch if ch in "\\`*_{}[]()#+-.!|~" else ch for ch in p)
-                                        label=f"**{safe_name}** · {h[p]:g}"+(" ✓" if is_selected else "")
-                                        with st.container(key=f"pair_swap_player_{wk}_{i}_{si}_{pi}_{style}"):
-                                            if st.button(label,width="stretch",key=f"pair_swap_{wk}_{i}_{si}_{pi}"):
-                                                previous=editor["selected"]
-                                                if previous==target:
-                                                    editor["selected"]=None
-                                                elif previous is None or previous[1]!=si or previous[0]==i-1:
-                                                    editor["selected"]=target
-                                                else:
-                                                    x,y,z=previous
-                                                    updated=[[list(aa),list(bb)] for aa,bb in pairs]
-                                                    updated[x][y][z],updated[i-1][si][pi]=updated[i-1][si][pi],updated[x][y][z]
-                                                    new_pairs=[(tuple(aa),tuple(bb)) for aa,bb in updated]
-                                                    validate_team_matchups(ta,tb,new_pairs,2)
-                                                    editor["history"].append(list(pairs))
-                                                    editor["pairs"]=new_pairs
-                                                    editor["selected"]=None
-                                                st.rerun()
-                        st.html(f'<div class="inv-swap-score-footer"><span>{exp_a:.1f} pts</span><small>PROJECTED</small><span>{exp_b:.1f} pts</span></div>')
-            if editing:
-                left,right=st.columns(2,gap="small")
-                if left.button("Undo swap",width="stretch",disabled=not editor["history"],key="pair_swap_undo_"+wk):
-                    editor["pairs"]=editor["history"].pop()
-                    editor["selected"]=None
-                    st.rerun()
-                if right.button("Reset matchups",width="stretch",disabled=pairs==recommended_pairs and editor["selected"] is None,key="pair_swap_reset_"+wk):
-                    editor.update({"pairs":list(recommended_pairs),"selected":None,"history":[]})
-                    st.rerun()
-                if st.button("Done editing",type="primary",width="stretch",key="pair_swap_done_"+wk):
-                    editor.update({"active":False,"selected":None})
-                    st.rerun()
+            st.html('<div class="inv-swap-heading"><small>ROUNDS 1 &amp; 2</small><h2>Team matchups</h2><p>Partners and opponents stay together for both rounds.</p></div>')
+            st.caption("Captain-recommended lineup" if mode=="Captain recommendations" else "Custom lineup")
+            render_inline_matchups(editor,ta,tb,h,c,name_a,name_b,wk+"_team",2,[f"MATCH {i}" for i in range(1,4)],recommended_pairs)
+            with st.expander("Review drafted teams"):
+                show_team_cards(ta,tb,settings["captains"],h)
             st.caption("Projected points are for both rounds combined (18 available per matchup).")
-            if mode=="Captain recommendations" and not editing:
+            if mode=="Captain recommendations":
                 with st.expander("Why these matchups?"):
                     st.caption("A little clubhouse commentary on the simulated picks.")
                     remaining={"A":list(ta),"B":list(tb)}
@@ -1973,7 +1964,7 @@ with simulator:
                     if debug and st.checkbox("Show underlying decision math",key="sim_pair_math_"+wk):
                         st.dataframe(format_debug_df(pd.DataFrame(debug["A_candidates_top3"])),hide_index=True,width="stretch")
                         st.dataframe(format_debug_df(pd.DataFrame(debug["B_best_response_top3"])),hide_index=True,width="stretch")
-            if not editing and st.button("Play scramble & alternate shot →",type="primary",width="stretch",key="sim_play_team_rounds"):
+            if st.button("Play scramble & alternate shot →",type="primary",width="stretch",key="sim_play_team_rounds"):
                 validate_team_matchups(ta,tb,pairs,2)
                 with st.spinner("Playing the first 18 holes…"):
                     a,b,holes=play_locked_matchups(pairs,h,"scramble",c)
@@ -1983,7 +1974,7 @@ with simulator:
                 work["leader"]=result_for_scores(work["r1"][1]+work["r2"][1],work["r1"][2]+work["r2"][2])
                 work["tie_first"]=random.choice(["A","B"])
                 work["played_pairs"]=pairs
-                for key in ("singles_modes","singles_editors","comeback_analysis"):
+                for key in ("singles_modes","singles_editors","singles_inline_editors","comeback_analysis"):
                     work.pop(key,None)
                 work["played_debug"]=work["debug"] if mode=="Captain recommendations" else {}
                 st.session_state["sim_entry"]="singles"
@@ -1995,7 +1986,7 @@ with simulator:
             r1,r2=work["r1"],work["r2"]
             score_a,score_b=r1[1]+r2[1],r1[2]+r2[2]
             leader=work["leader"]
-            section_heading("Round 3 · Singles decision","The first two rounds are locked. Choose how the final 54 points are contested.")
+            st.html('<div class="inv-swap-heading"><small>ROUND 3</small><h2>Singles matchups</h2><p>The first two rounds are locked. 54 points remain.</p></div>')
             st.markdown(f'<div class="inv-live-score"><div><small>{escape(name_a)}</small><strong>{score_a:g}</strong><small>Needs {54.5-score_a:g} to win</small></div><div><small>{escape(name_b)}</small><strong>{score_b:g}</strong><small>Needs {54.5-score_b:g} to win</small></div></div>',unsafe_allow_html=True)
             st.caption("Tied after 18 holes · Coin flip determines first pick." if leader=="TIE" else f"{sides[leader]} leads and chooses who picks first.")
             with st.expander("Review the first two rounds"):
@@ -2011,106 +2002,27 @@ with simulator:
             other="B" if first=="A" else "A"
             order=[(first,other,other,first)[i%4] for i in range(6)]
             recommended=snake_draft_singles_matchups(ta,tb,h,first,c)
-            options=["Captain recommendations","Edit head-to-head picks"]
-            if work.get("previous_matches") and first==work.get("previous_first"):
-                options.insert(0,"Keep previous matchups")
+            recommended_pairs=[((a,),(b,)) for a,b in recommended]
             comeback=work.get("comeback_analysis")
-            # Keep the editor's mode and picks in the round workspace, not in
-            # ephemeral widget state. Both earlier scorecards remain untouched.
-            modes=work.setdefault("singles_modes",{})
-            if comeback and comeback["first"]==first:
-                options.append("Optimized comeback lineup")
-            mode=modes.get(first,options[0])
-            if mode not in options:
-                mode=options[0]
-                modes[first]=mode
-            left,right=st.columns(2,gap="small")
-            if left.button("Captain recommendations",type="primary" if mode=="Captain recommendations" else "secondary",width="stretch",key="sing_rec_"+wk+first):
-                modes[first]="Captain recommendations"
-                st.rerun()
-            if right.button("Edit head-to-head picks",type="primary" if mode=="Edit head-to-head picks" else "secondary",width="stretch",key="sing_edit_"+wk+first):
-                modes[first]="Edit head-to-head picks"
-                st.session_state["sim_entry"]="singles"
-                st.rerun()
-            for extra in options:
-                if extra in ("Keep previous matchups","Optimized comeback lineup"):
-                    if st.button(extra,type="primary" if mode==extra else "secondary",width="stretch",key="sing_extra_"+wk+first+extra):
-                        modes[first]=extra
-                        st.rerun()
-            matches=recommended if mode=="Captain recommendations" else list(work.get("previous_matches",recommended))
-            if mode=="Optimized comeback lineup":
-                matches=list(comeback["result"]["best"]["pairs"])
-            if mode=="Edit head-to-head picks":
-                editor=work.setdefault("singles_editors",{}).setdefault(first,{"locked":[],"selected":{}})
-                locked=editor["locked"]
-                selected=editor["selected"]
-                available={"A":[p for p in ta if p not in [m[0] for m in locked]],
-                           "B":[p for p in tb if p not in [m[1] for m in locked]]}
-                st.markdown(f"**{len(locked)} of 6 matchups locked**")
-                st.progress(len(locked)/6)
-                st.caption("Choose one golfer from each team, then lock the matchup. Each golfer can play only once.")
-                for i,side in enumerate(order):
-                    if i<len(locked):
-                        a,b=locked[i]
-                        status="LOCKED"
-                    elif i==len(locked):
-                        a,b=selected.get("A"),selected.get("B")
-                        status="ON THE CLOCK"
-                    else:
-                        a,b=None,None
-                        status="WAITING"
-                    def slot(player,team,color):
-                        style=color if player else "pending"
-                        return f'<div class="inv-pair-side {style}"><small>{escape(team)}</small><strong>{escape(player or "Choose golfer") if status!="WAITING" else "—"}</strong></div>'
-                    st.markdown(f'<div class="inv-matchup inv-team-matchup inv-singles-slot"><small>PICK {i+1} · {escape(sides[side])} · {status}</small><div>{slot(a,name_a,"green")}<span>VS</span>{slot(b,name_b,"gold")}</div></div>',unsafe_allow_html=True)
-                    if i==len(locked):
-                        with st.container(key="singles_picker",gap="small"):
-                            for team_side,team_name in (("A",name_a),("B",name_b)):
-                                st.markdown(f"**{team_name} · Choose a golfer**")
-                                pool=available[team_side]
-                                for start in range(0,len(pool),3):
-                                    cols=st.columns(3,gap="small")
-                                    for col,p in zip(cols,pool[start:start+3]):
-                                        is_selected=selected.get(team_side)==p
-                                        color=("green" if team_side=="A" else "gold") if is_selected else "neutral"
-                                        with col:
-                                            with st.container(key=f"singles_choice_{team_side}_{ta.index(p) if team_side=='A' else tb.index(p)}_{color}"):
-                                                if st.button(f"**{p}**  \n{h[p]:g} HCP"+(" ✓" if is_selected else ""),width="stretch",key=f"singles_pick_{wk}_{first}_{i}_{team_side}_{pool.index(p)}"):
-                                                    if is_selected:
-                                                        selected.pop(team_side,None)
-                                                    else:
-                                                        selected[team_side]=p
-                                                    st.rerun()
-                            if st.button("Lock matchup & continue →",type="primary",width="stretch",disabled=not all(selected.get(side) in available[side] for side in ("A","B")),key="singles_lock_"+wk+first+str(i)):
-                                locked.append((selected["A"],selected["B"]))
-                                selected.clear()
-                                st.rerun()
-                if locked:
-                    if st.button("Undo last locked matchup",width="stretch",key="singles_undo_"+wk+first):
-                        a,b=locked.pop()
-                        selected.clear()
-                        selected.update({"A":a,"B":b})
-                        st.rerun()
-                if locked or selected:
-                    if st.button("Reset manual draft",width="stretch",key="singles_reset_"+wk+first):
-                        locked.clear()
-                        selected.clear()
-                        st.rerun()
-                matches=list(locked)
+            editors=work.setdefault("singles_inline_editors",{})
+            initial_matches=work.get("previous_matches") if first==work.get("previous_first") else None
+            initial_pairs=[((a,),(b,)) for a,b in initial_matches] if initial_matches else list(recommended_pairs)
+            editor=editors.setdefault(first,{"pairs":initial_pairs,"selected":None,"history":[]})
+            pairs=editor["pairs"]
+            matches=[(a[0],b[0]) for a,b in pairs]
+            mode="Captain recommendations" if pairs==recommended_pairs else "Custom lineup"
+            if pairs==initial_pairs and initial_matches and pairs!=recommended_pairs:
+                mode="Keep previous matchups"
+            if comeback and comeback["first"]==first and matches==list(comeback["result"]["best"]["pairs"]) and mode!="Captain recommendations":
+                mode="Optimized comeback lineup"
+            st.caption({"Captain recommendations":"Captain-recommended lineup","Keep previous matchups":"Previously saved lineup","Optimized comeback lineup":"Optimized comeback lineup"}.get(mode,"Custom lineup"))
+            render_inline_matchups(editor,ta,tb,h,c,name_a,name_b,wk+"_singles_"+first,1,[f"PICK {i+1} · {sides[side]}" for i,side in enumerate(order)],recommended_pairs)
             complete=len(matches)==6
-            if not complete:
-                st.caption("Lock all six matchups to see projected tournament odds and play singles.")
-            else:
+            if complete:
                 rows=[]
-                aa,bb=list(ta),list(tb)
                 for i,((a,b),side) in enumerate(zip(matches,order),1):
                     stats=matchup_statistics((a,),(b,),h,"singles",c)
                     rows.append({"Pick":i,"Selecting captain":sides[side],name_a:a,name_b:b,"Expected "+name_a:(9+stats["exp_margin"])/2})
-                    if mode!="Edit head-to-head picks":
-                        exp_a=(9+stats["exp_margin"])/2
-                        st.markdown(f'<div class="inv-matchup inv-team-matchup"><small>PICK {i} · {escape(sides[side])}</small><div><div class="inv-pair-side green"><small>{escape(name_a)}</small><strong>{escape(a)}</strong><small>{exp_a:.1f} projected pts</small></div><span>VS</span><div class="inv-pair-side gold"><small>{escape(name_b)}</small><strong>{escape(b)}</strong><small>{9-exp_a:.1f} projected pts</small></div></div></div>',unsafe_allow_html=True)
-                    aa.remove(a)
-                    bb.remove(b)
                 with st.expander("Why these singles picks?"):
                     st.caption("Six head-to-heads, 54 points up for grabs. Here's the clubhouse version.")
                     captains_by_side={"A":ca,"B":cb}
@@ -2196,7 +2108,11 @@ with simulator:
                     st.caption("With a rare comeback, zero wins in 100 trials is possible even with a nonzero win probability. The more precise model odds, not the noisy sample counts, determine the ranking.")
                     st.caption("This is a theoretical best fixed lineup. The other captain controls their snake-draft turns, so this lineup is not guaranteed to be achievable unilaterally.")
                     def apply_comeback():
-                        modes[first]="Optimized comeback lineup"
+                        new_pairs=[((a,),(b,)) for a,b in best["pairs"]]
+                        validate_team_matchups(ta,tb,new_pairs,1)
+                        if editor["pairs"]!=new_pairs:
+                            editor["history"].append(list(editor["pairs"]))
+                        editor.update({"pairs":new_pairs,"selected":None})
                     st.button("Use this lineup for singles →",type="primary",width="stretch",key="apply_comeback_"+wk+first,on_click=apply_comeback)
                 if existing:
                     st.caption("Completing singles replaces the saved baseline and resets its saved comparison runs.")
