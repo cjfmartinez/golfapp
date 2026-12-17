@@ -1399,7 +1399,7 @@ with simulator:
             st.caption("Projected points are for both rounds combined (18 available per matchup).")
             if mode=="Captain recommendations":
                 with st.expander("Why these matchups?"):
-                    st.caption("A plain-language interpretation of the simulated captains’ strategy.")
+                    st.caption("A little clubhouse commentary on the simulated picks.")
                     remaining={"A":list(ta),"B":list(tb)}
                     captains_by_side={"A":ca,"B":cb}
                     initiative=work.get("debug",{}).get("initiative","A")
@@ -1408,24 +1408,51 @@ with simulator:
                         second="B" if first=="A" else "A"
                         chosen={"A":a,"B":b}
                         p,q=chosen[first],chosen[second]
-                        p_name,q_name=" & ".join(p)," & ".join(q)
+                        captain, rival=captains_by_side[first],captains_by_side[second]
+                        def pair_words(pair, skipper):
+                            if skipper in pair:
+                                return "himself and "+next(x for x in pair if x!=skipper)
+                            return " and ".join(pair)
+                        p_name,q_name=pair_words(p,captain),pair_words(q,rival)
                         strongest=lambda side,pair: sum(h[x] for x in pair)==sum(sorted(h[x] for x in remaining[side])[:2])
-                        st.markdown(f"**Match {i+1} · {captains_by_side[first]} picks first**")
+                        st.markdown(f"**Match {i+1} · {captain} picks first**")
                         if len(remaining[first])==2:
-                            st.write(f"Only {p_name} and {q_name} remain on their respective teams. This final matchup is locked by the earlier selections.")
+                            st.write(f"Well, the luxury of choice is gone. {' and '.join(a)} get {' and '.join(b)} for both rounds. No more hiding anyone. Eighteen points are still on the table.")
                         else:
                             if strongest(first,p):
-                                lead=f"{captains_by_side[first]} opens this matchup with {p_name}, the lowest combined handicap available. It puts a strong pairing on the board and challenges {captains_by_side[second]} to respond."
+                                if i==0:
+                                    lead=f"{captain} comes out swinging, putting {p_name} together for Rounds 1 and 2. That's his lowest-handicap pairing. Now {rival} has a decision to make: burn his best remaining players here or send out a weaker pair and hope they don't get absolutely cooked."
+                                else:
+                                    lead=f"{captain} isn't getting cute here. He sends out {p_name}, his lowest-handicap duo still available. Let's see if {rival} has an answer."
                             else:
-                                lead=f"{captains_by_side[first]} puts {p_name} forward rather than simply selecting the two lowest handicaps. The model favors this pairing for how it holds up against a difficult opposing pair across both rounds."
+                                if i==0:
+                                    lead=f"{captain} goes with {p_name} instead of just throwing his two lowest handicaps together. A little faith in this partnership to survive whatever {rival} throws at it. Bold move — especially with two rounds on the line."
+                                else:
+                                    lead=f"{captain} goes with {p_name}. Not the obvious lowest-handicap pairing, but the simulator likes their chances against a tough opponent. Time to see whether that's clever or just asking for trouble."
                             if strongest(second,q):
-                                response=f"{captains_by_side[second]} answers with {q_name}, the lowest combined handicap still available on that team."
+                                response=f"{rival} isn't taking the bait. He answers with {q_name}, his lowest-handicap pair available. Apparently nobody is interested in giving away free points."
                             else:
-                                response=f"{captains_by_side[second]} counters with {q_name}, the model’s preferred response after weighing projected points and scoring risk across both rounds."
+                                response=f"{rival} answers with {q_name} instead of spending his lowest-handicap duo here. The simulator likes this counter. If it works, great. If not, good luck explaining that one at lunch."
                             st.write(lead+" "+response)
+                        scr=matchup_statistics(p,q,h,"scramble",c)
+                        alt=matchup_statistics(p,q,h,"alt",c)
+                        projected=9+(scr["exp_margin"]+alt["exp_margin"])/2
+                        gap=abs(projected-9)
+                        if gap<.75:
+                            outlook="On paper, this one's a dogfight. Neither side should be counting its points yet."
+                        else:
+                            favorite=captain if projected>9 else rival
+                            underdog=rival if projected>9 else captain
+                            if gap>=3:
+                                outlook=f"On paper, Team {favorite} has a serious edge here. Team {underdog} might want to bring its A-game. And a short memory."
+                            elif gap>=1.5:
+                                outlook=f"The numbers favor Team {favorite}, but Team {underdog} has two rounds to make that prediction look stupid."
+                            else:
+                                outlook=f"Team {favorite} has a slight edge on paper. Hardly enough to start talking trash. Not that it'll stop anyone."
+                        st.caption(outlook)
                         for side in ("A","B"):
                             remaining[side]=[x for x in remaining[side] if x not in chosen[side]]
-                    st.caption("The model evaluates the current matchup, not a full draft ahead. It does not explicitly plan a bait-and-switch or predict a captain’s real intentions.")
+                    st.caption("Just simulated strategy and friendly trash talk — not actual captain intentions. The engine evaluates one matchup at a time.")
                     debug=work["debug"].get("first_match")
                     if debug and st.checkbox("Show underlying decision math",key="sim_pair_math_"+wk):
                         st.dataframe(format_debug_df(pd.DataFrame(debug["A_candidates_top3"])),hide_index=True,width="stretch")
