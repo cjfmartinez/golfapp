@@ -983,6 +983,17 @@ st.markdown("""
 .inv-team-matchup .inv-pair-side.gold strong,.inv-team-matchup .inv-pair-side.gold small {color:#123C2C;}
 .inv-team-matchup .inv-pair-side small {font-size:.69rem;line-height:1.25;}
 .inv-team-matchup .inv-pair-side strong {font-size:.9rem;line-height:1.3;}
+.inv-singles-slot .inv-pair-side.pending {background:#EEE9DE;border:1px dashed #CBBE9F;color:#6D644F;}
+.inv-singles-slot .inv-pair-side.pending strong {color:#6D644F;}
+[class*="st-key-singles_choice_"] button {min-height:3rem!important;padding:.35rem .2rem;background:#FFFDF7!important;border:1px solid #D9CEB7!important;}
+[class*="st-key-singles_choice_"] button p {font-size:.8rem;text-align:center;line-height:1.25;}
+[class*="st-key-singles_choice_"][class*="_green"] button {background:#123C2C!important;color:#FFFDF7!important;}
+[class*="st-key-singles_choice_"][class*="_green"] button p {color:#FFFDF7!important;}
+[class*="st-key-singles_choice_"][class*="_gold"] button {background:#D5BB83!important;color:#123C2C!important;}
+@media(max-width:600px) {
+ .st-key-singles_picker [data-testid="stHorizontalBlock"] {flex-wrap:nowrap!important;gap:.4rem!important;}
+ .st-key-singles_picker [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {flex:1 1 0!important;min-width:0!important;width:0!important;}
+}
 </style>
 """ + ("" if player_workspace or st.session_state.get("baseline_scenario") else """
 <div class="inv-header inv-masthead">
@@ -1491,6 +1502,8 @@ with simulator:
                 work["leader"]=result_for_scores(work["r1"][1]+work["r2"][1],work["r1"][2]+work["r2"][2])
                 work["tie_first"]=random.choice(["A","B"])
                 work["played_pairs"]=pairs
+                for key in ("singles_modes","singles_editors","comeback_analysis"):
+                    work.pop(key,None)
                 work["played_debug"]=work["debug"] if mode=="Captain recommendations" else {}
                 st.session_state["sim_entry"]="singles"
                 st.rerun()
@@ -1521,132 +1534,201 @@ with simulator:
             if work.get("previous_matches") and first==work.get("previous_first"):
                 options.insert(0,"Keep previous matchups")
             comeback=work.get("comeback_analysis")
-            mode_key="sim_singles_mode_"+wk+first
+            # Keep the editor's mode and picks in the round workspace, not in
+            # ephemeral widget state. Both earlier scorecards remain untouched.
+            modes=work.setdefault("singles_modes",{})
             if comeback and comeback["first"]==first:
                 options.append("Optimized comeback lineup")
-            mode=st.radio("Singles draft",options,key=mode_key)
+            mode=modes.get(first,options[0])
+            if mode not in options:
+                mode=options[0]
+                modes[first]=mode
+            left,right=st.columns(2,gap="small")
+            if left.button("Captain recommendations",type="primary" if mode=="Captain recommendations" else "secondary",width="stretch",key="sing_rec_"+wk+first):
+                modes[first]="Captain recommendations"
+                st.rerun()
+            if right.button("Edit head-to-head picks",type="primary" if mode=="Edit head-to-head picks" else "secondary",width="stretch",key="sing_edit_"+wk+first):
+                modes[first]="Edit head-to-head picks"
+                st.session_state["sim_entry"]="singles"
+                st.rerun()
+            for extra in options:
+                if extra in ("Keep previous matchups","Optimized comeback lineup"):
+                    if st.button(extra,type="primary" if mode==extra else "secondary",width="stretch",key="sing_extra_"+wk+first+extra):
+                        modes[first]=extra
+                        st.rerun()
             matches=recommended if mode=="Captain recommendations" else list(work.get("previous_matches",recommended))
             if mode=="Optimized comeback lineup":
                 matches=list(comeback["result"]["best"]["pairs"])
             if mode=="Edit head-to-head picks":
-                matches=[]
-                aa,bb=list(ta),list(tb)
+                editor=work.setdefault("singles_editors",{}).setdefault(first,{"locked":[],"selected":{}})
+                locked=editor["locked"]
+                selected=editor["selected"]
+                available={"A":[p for p in ta if p not in [m[0] for m in locked]],
+                           "B":[p for p in tb if p not in [m[1] for m in locked]]}
+                st.markdown(f"**{len(locked)} of 6 matchups locked**")
+                st.progress(len(locked)/6)
+                st.caption("Choose one golfer from each team, then lock the matchup. Each golfer can play only once.")
                 for i,side in enumerate(order):
-                    st.markdown(f"**Pick {i+1} · {sides[side]}**")
-                    left,right=st.columns(2)
-                    rec_a,rec_b=recommended[i]
-                    a=left.selectbox(name_a,aa,index=aa.index(rec_a) if rec_a in aa else 0,key="sing_a_"+wk+first+str(i)+repr(aa))
-                    b=right.selectbox(name_b,bb,index=bb.index(rec_b) if rec_b in bb else 0,key="sing_b_"+wk+first+str(i)+repr(bb))
-                    matches.append((a,b))
+                    if i<len(locked):
+                        a,b=locked[i]
+                        status="LOCKED"
+                    elif i==len(locked):
+                        a,b=selected.get("A"),selected.get("B")
+                        status="ON THE CLOCK"
+                    else:
+                        a,b=None,None
+                        status="WAITING"
+                    def slot(player,team,color):
+                        style=color if player else "pending"
+                        return f'<div class="inv-pair-side {style}"><small>{escape(team)}</small><strong>{escape(player or "Choose golfer") if status!="WAITING" else "—"}</strong></div>'
+                    st.markdown(f'<div class="inv-matchup inv-team-matchup inv-singles-slot"><small>PICK {i+1} · {escape(sides[side])} · {status}</small><div>{slot(a,name_a,"green")}<span>VS</span>{slot(b,name_b,"gold")}</div></div>',unsafe_allow_html=True)
+                    if i==len(locked):
+                        with st.container(key="singles_picker",gap="small"):
+                            for team_side,team_name in (("A",name_a),("B",name_b)):
+                                st.markdown(f"**{team_name} · Choose a golfer**")
+                                pool=available[team_side]
+                                for start in range(0,len(pool),3):
+                                    cols=st.columns(3,gap="small")
+                                    for col,p in zip(cols,pool[start:start+3]):
+                                        is_selected=selected.get(team_side)==p
+                                        color=("green" if team_side=="A" else "gold") if is_selected else "neutral"
+                                        with col:
+                                            with st.container(key=f"singles_choice_{team_side}_{ta.index(p) if team_side=='A' else tb.index(p)}_{color}"):
+                                                if st.button(f"**{p}**  \n{h[p]:g} HCP"+(" ✓" if is_selected else ""),width="stretch",key=f"singles_pick_{wk}_{first}_{i}_{team_side}_{pool.index(p)}"):
+                                                    if is_selected:
+                                                        selected.pop(team_side,None)
+                                                    else:
+                                                        selected[team_side]=p
+                                                    st.rerun()
+                            if st.button("Lock matchup & continue →",type="primary",width="stretch",disabled=not all(selected.get(side) in available[side] for side in ("A","B")),key="singles_lock_"+wk+first+str(i)):
+                                locked.append((selected["A"],selected["B"]))
+                                selected.clear()
+                                st.rerun()
+                if locked:
+                    if st.button("Undo last locked matchup",width="stretch",key="singles_undo_"+wk+first):
+                        a,b=locked.pop()
+                        selected.clear()
+                        selected.update({"A":a,"B":b})
+                        st.rerun()
+                if locked or selected:
+                    if st.button("Reset manual draft",width="stretch",key="singles_reset_"+wk+first):
+                        locked.clear()
+                        selected.clear()
+                        st.rerun()
+                matches=list(locked)
+            complete=len(matches)==6
+            if not complete:
+                st.caption("Lock all six matchups to see projected tournament odds and play singles.")
+            else:
+                rows=[]
+                aa,bb=list(ta),list(tb)
+                for i,((a,b),side) in enumerate(zip(matches,order),1):
+                    stats=matchup_statistics((a,),(b,),h,"singles",c)
+                    rows.append({"Pick":i,"Selecting captain":sides[side],name_a:a,name_b:b,"Expected "+name_a:(9+stats["exp_margin"])/2})
+                    if mode!="Edit head-to-head picks":
+                        exp_a=(9+stats["exp_margin"])/2
+                        st.markdown(f'<div class="inv-matchup inv-team-matchup"><small>PICK {i} · {escape(sides[side])}</small><div><div class="inv-pair-side green"><small>{escape(name_a)}</small><strong>{escape(a)}</strong><small>{exp_a:.1f} projected pts</small></div><span>VS</span><div class="inv-pair-side gold"><small>{escape(name_b)}</small><strong>{escape(b)}</strong><small>{9-exp_a:.1f} projected pts</small></div></div></div>',unsafe_allow_html=True)
                     aa.remove(a)
                     bb.remove(b)
-            rows=[]
-            aa,bb=list(ta),list(tb)
-            for i,((a,b),side) in enumerate(zip(matches,order),1):
-                stats=matchup_statistics((a,),(b,),h,"singles",c)
-                rows.append({"Pick":i,"Selecting captain":sides[side],name_a:a,name_b:b,"Expected "+name_a:(9+stats["exp_margin"])/2})
-                st.markdown(f'<div class="inv-matchup"><small>PICK {i} · {escape(sides[side])}</small><div><strong>{escape(a)}</strong><span>VS</span><strong>{escape(b)}</strong></div><small>{escape(name_a)} projected {(9+stats["exp_margin"])/2:.1f} / 9 points</small></div>',unsafe_allow_html=True)
-                aa.remove(a)
-                bb.remove(b)
-            with st.expander("Why these singles picks?"):
-                st.caption("Six head-to-heads, 54 points up for grabs. Here's the clubhouse version.")
-                captains_by_side={"A":ca,"B":cb}
-                remaining={"A":list(ta),"B":list(tb)}
-                if mode!="Captain recommendations":
-                    st.caption("We're assessing this proposed or saved lineup, not claiming that the model drafted it pick by pick.")
-                for i,((a,b),side) in enumerate(zip(matches,order),1):
-                    opponent_side="B" if side=="A" else "A"
-                    captain,rival=captains_by_side[side],captains_by_side[opponent_side]
-                    own,opp=(a,b) if side=="A" else (b,a)
-                    own_word="himself" if own==captain else own
-                    opp_word=rival+" himself" if opp==rival else opp
-                    margin=matchup_statistics((own,),(opp,),h,"singles",c)["exp_margin"]
-                    best_hcp=h[own]==min(h[p] for p in remaining[side])
-                    worst_hcp=h[opp]==max(h[p] for p in remaining[opponent_side])
-                    st.markdown(f"**Pick {i} · {captain} on the clock**")
-                    if len(remaining[side])==1:
-                        lead=f"That leaves {a} against {b}. The drafting is over, the excuses can begin. Nine points are still up for grabs."
-                    elif mode!="Captain recommendations":
-                        lead=f"This lineup puts {own} against {opp}. "
-                        if best_hcp and worst_hcp:
-                            lead+="That's the best available handicap on one side against the highest on the other. Subtle as a brick."
+                with st.expander("Why these singles picks?"):
+                    st.caption("Six head-to-heads, 54 points up for grabs. Here's the clubhouse version.")
+                    captains_by_side={"A":ca,"B":cb}
+                    remaining={"A":list(ta),"B":list(tb)}
+                    if mode!="Captain recommendations":
+                        st.caption("We're assessing this proposed or saved lineup, not claiming that the model drafted it pick by pick.")
+                    for i,((a,b),side) in enumerate(zip(matches,order),1):
+                        opponent_side="B" if side=="A" else "A"
+                        captain,rival=captains_by_side[side],captains_by_side[opponent_side]
+                        own,opp=(a,b) if side=="A" else (b,a)
+                        own_word="himself" if own==captain else own
+                        opp_word=rival+" himself" if opp==rival else opp
+                        margin=matchup_statistics((own,),(opp,),h,"singles",c)["exp_margin"]
+                        best_hcp=h[own]==min(h[p] for p in remaining[side])
+                        worst_hcp=h[opp]==max(h[p] for p in remaining[opponent_side])
+                        st.markdown(f"**Pick {i} · {captain} on the clock**")
+                        if len(remaining[side])==1:
+                            lead=f"That leaves {a} against {b}. The drafting is over, the excuses can begin. Nine points are still up for grabs."
+                        elif mode!="Captain recommendations":
+                            lead=f"This lineup puts {own} against {opp}. "
+                            if best_hcp and worst_hcp:
+                                lead+="That's the best available handicap on one side against the highest on the other. Subtle as a brick."
+                            else:
+                                lead+="Not necessarily the captain's first choice, but that's the point of experimenting."
+                        elif best_hcp and worst_hcp:
+                            lead=f"{captain} sends out {own_word}, his best remaining golfer by handicap, against {opp_word}, {rival}'s highest-handicap player still available. Yes, lower is better. Keep up. No prizes for being polite here."
+                        elif best_hcp:
+                            lead=f"{captain} puts {own_word} against {opp_word}. He's spending his best remaining golfer here — the simulator thinks this is where he can do the most damage right now."
+                        elif worst_hcp:
+                            lead=f"{captain} sends {own_word} after {opp_word}, the highest handicap {rival} has left. The model likes this chance to steal points without burning the lowest handicap on his own team."
                         else:
-                            lead+="Not necessarily the captain's first choice, but that's the point of experimenting."
-                    elif best_hcp and worst_hcp:
-                        lead=f"{captain} sends out {own_word}, his best remaining golfer by handicap, against {opp_word}, {rival}'s highest-handicap player still available. Yes, lower is better. Keep up. No prizes for being polite here."
-                    elif best_hcp:
-                        lead=f"{captain} puts {own_word} against {opp_word}. He's spending his best remaining golfer here — the simulator thinks this is where he can do the most damage right now."
-                    elif worst_hcp:
-                        lead=f"{captain} sends {own_word} after {opp_word}, the highest handicap {rival} has left. The model likes this chance to steal points without burning the lowest handicap on his own team."
+                            lead=f"{captain} puts {own_word} against {opp_word}. Not necessarily the obvious choice by handicap, but the simulator thinks this offers the biggest immediate points advantage. Let's see if it looks as clever after nine holes."
+                        if abs(margin)<.75:
+                            outlook="On paper this one's a dogfight. Anyone already counting nine points needs to put the drink down."
+                        elif margin>=3:
+                            outlook=f"Team {captain} is heavily favored here. Team {rival} might want to bring its A-game and a short memory."
+                        elif margin>0:
+                            outlook=f"Team {captain} has the edge, but {opp} has nine holes to make the computer look stupid."
+                        elif margin<=-3:
+                            outlook=f"Team {captain} is staring at a rough matchup on paper. Good luck explaining that one at the bar."
+                        else:
+                            outlook=f"The numbers favor Team {rival}. Still, nobody wins points on a spreadsheet."
+                        st.write(lead+" "+outlook)
+                        remaining["A"].remove(a)
+                        remaining["B"].remove(b)
+                    st.caption("The default captain picks the available head-to-head with the biggest immediate expected points advantage. It does not plan the entire draft. Commentary is friendly trash talk, not a claim about anyone's real intentions.")
+                    if st.checkbox("Show underlying matchup numbers",key="singles_math_"+wk+first):
+                        st.dataframe(pd.DataFrame(rows).round(2),hide_index=True,width="stretch")
+                odds=outcome_odds([((a,),(b,),"singles") for a,b in matches],h,c,score_a,score_b)
+                st.markdown("#### Projected tournament outcome")
+                left,mid,right=st.columns(3)
+                left.metric(name_a,f"{100*odds['a_win']:.1f}%")
+                mid.metric("Tie",f"{100*odds['tie']:.1f}%")
+                right.metric(name_b,f"{100*odds['b_win']:.1f}%")
+                st.caption("Model probabilities conditional on these matchups and the locked score, not guarantees.")
+                target="B" if score_a>score_b else "A" if score_b>score_a else st.radio("Which captain should we help?",["A","B"],format_func=lambda side:sides[side],horizontal=True,key="comeback_target_"+wk)
+                target_name=sides[target]
+                win_key=target.lower()+"_win"
+                points_key=target.lower()+"_points"
+                section_heading(f"Find a path to victory · {target_name}","Compare alternative head-to-head lineups without touching the first two rounds.")
+                if st.button("Find best matchups & run 100 simulations",type="secondary",width="stretch",key="run_comeback_"+wk+first):
+                    with st.spinner("Checking all 720 lineups and simulating singles…"):
+                        result=singles_comeback_analysis(ta,tb,h,c,score_a,score_b,matches,target,trials=100,seed=random.randrange(2**32))
+                    work["comeback_analysis"]={"first":first,"result":result}
+                    st.rerun()
+                if comeback and comeback["first"]==first and comeback["result"]["target"]==target:
+                    result=comeback["result"]
+                    current,best=result["current"],result["best"]
+                    st.markdown(f"**Best theoretical lineup for {target_name}**")
+                    left,right=st.columns(2)
+                    left.metric("Starting lineup",f"{100*current['odds'][win_key]:.2f}%")
+                    right.metric("Best lineup",f"{100*best['odds'][win_key]:.2f}%")
+                    st.caption(f"Win probability ranked across all {result['count']} possible fixed lineups. Starting lineup is the one selected when you ran the analysis.")
+                    if best["odds"][win_key] <= current["odds"][win_key]+1e-10:
+                        st.write("The current pairings already give this team its best projected chance of winning. No miracle hiding in the draft order.")
                     else:
-                        lead=f"{captain} puts {own_word} against {opp_word}. Not necessarily the obvious choice by handicap, but the simulator thinks this offers the biggest immediate points advantage. Let's see if it looks as clever after nine holes."
-                    if abs(margin)<.75:
-                        outlook="On paper this one's a dogfight. Anyone already counting nine points needs to put the drink down."
-                    elif margin>=3:
-                        outlook=f"Team {captain} is heavily favored here. Team {rival} might want to bring its A-game and a short memory."
-                    elif margin>0:
-                        outlook=f"Team {captain} has the edge, but {opp} has nine holes to make the computer look stupid."
-                    elif margin<=-3:
-                        outlook=f"Team {captain} is staring at a rough matchup on paper. Good luck explaining that one at the bar."
-                    else:
-                        outlook=f"The numbers favor Team {rival}. Still, nobody wins points on a spreadsheet."
-                    st.write(lead+" "+outlook)
-                    remaining["A"].remove(a)
-                    remaining["B"].remove(b)
-                st.caption("The default captain picks the available head-to-head with the biggest immediate expected points advantage. It does not plan the entire draft. Commentary is friendly trash talk, not a claim about anyone's real intentions.")
-                if st.checkbox("Show underlying matchup numbers",key="singles_math_"+wk+first):
-                    st.dataframe(pd.DataFrame(rows).round(2),hide_index=True,width="stretch")
-            odds=outcome_odds([((a,),(b,),"singles") for a,b in matches],h,c,score_a,score_b)
-            st.markdown("#### Projected tournament outcome")
-            left,mid,right=st.columns(3)
-            left.metric(name_a,f"{100*odds['a_win']:.1f}%")
-            mid.metric("Tie",f"{100*odds['tie']:.1f}%")
-            right.metric(name_b,f"{100*odds['b_win']:.1f}%")
-            st.caption("Model probabilities conditional on these matchups and the locked score, not guarantees.")
-            target="B" if score_a>score_b else "A" if score_b>score_a else st.radio("Which captain should we help?",["A","B"],format_func=lambda side:sides[side],horizontal=True,key="comeback_target_"+wk)
-            target_name=sides[target]
-            win_key=target.lower()+"_win"
-            points_key=target.lower()+"_points"
-            section_heading(f"Find a path to victory · {target_name}","Compare alternative head-to-head lineups without touching the first two rounds.")
-            if st.button("Find best matchups & run 100 simulations",type="secondary",width="stretch",key="run_comeback_"+wk+first):
-                with st.spinner("Checking all 720 lineups and simulating singles…"):
-                    result=singles_comeback_analysis(ta,tb,h,c,score_a,score_b,matches,target,trials=100,seed=random.randrange(2**32))
-                work["comeback_analysis"]={"first":first,"result":result}
-                st.rerun()
-            if comeback and comeback["first"]==first and comeback["result"]["target"]==target:
-                result=comeback["result"]
-                current,best=result["current"],result["best"]
-                st.markdown(f"**Best theoretical lineup for {target_name}**")
-                left,right=st.columns(2)
-                left.metric("Starting lineup",f"{100*current['odds'][win_key]:.2f}%")
-                right.metric("Best lineup",f"{100*best['odds'][win_key]:.2f}%")
-                st.caption(f"Win probability ranked across all {result['count']} possible fixed lineups. Starting lineup is the one selected when you ran the analysis.")
-                if best["odds"][win_key] <= current["odds"][win_key]+1e-10:
-                    st.write("The current pairings already give this team its best projected chance of winning. No miracle hiding in the draft order.")
-                else:
-                    st.write(f"Switching the head-to-heads raises the projected win chance by {100*(best['odds'][win_key]-current['odds'][win_key]):.2f} percentage points.")
-                for a,b in best["pairs"]:
-                    st.markdown(f'<div class="inv-matchup inv-team-matchup"><div><div class="inv-pair-side green"><small>{escape(name_a)}</small><strong>{escape(a)}</strong></div><span>VS</span><div class="inv-pair-side gold"><small>{escape(name_b)}</small><strong>{escape(b)}</strong></div></div></div>',unsafe_allow_html=True)
-                st.markdown("**100 simulated singles rounds per lineup**")
-                st.dataframe(pd.DataFrame([{"Lineup":"Starting","Wins":current["wins"],"Ties":current["ties"],"Losses":current["losses"]},
-                    {"Lineup":"Best","Wins":best["wins"],"Ties":best["ties"],"Losses":best["losses"]}]),hide_index=True,width="stretch")
-                st.caption("With a rare comeback, zero wins in 100 trials is possible even with a nonzero win probability. The more precise model odds, not the noisy sample counts, determine the ranking.")
-                st.caption("This is a theoretical best fixed lineup. The other captain controls their snake-draft turns, so this lineup is not guaranteed to be achievable unilaterally.")
-                def apply_comeback():
-                    st.session_state[mode_key]="Optimized comeback lineup"
-                st.button("Use this lineup for singles →",type="primary",width="stretch",key="apply_comeback_"+wk+first,on_click=apply_comeback)
-            if existing:
-                st.caption("Completing singles replaces the saved baseline and resets its saved comparison runs.")
-            if st.button("Play singles & finish tournament →",type="primary",width="stretch",key="sim_finish_singles"):
-                with st.spinner("Playing the final nine holes…"):
-                    data=finish_saved_singles(settings,(ta,tb),r1,r2,matches,first,work.get("played_debug",work.get("debug")))
-                st.session_state["scenario_version"]=st.session_state.get("scenario_version",0)+1
-                st.session_state["baseline_scenario"]={"settings":settings,"data":data}
-                st.session_state["analysis_runs"]=[]
-                st.session_state.pop("balance_result",None)
-                st.session_state["sim_show_setup"]=False
-                st.session_state["sim_entry"]="captains"
-                st.rerun()
+                        st.write(f"Switching the head-to-heads raises the projected win chance by {100*(best['odds'][win_key]-current['odds'][win_key]):.2f} percentage points.")
+                    for a,b in best["pairs"]:
+                        st.markdown(f'<div class="inv-matchup inv-team-matchup"><div><div class="inv-pair-side green"><small>{escape(name_a)}</small><strong>{escape(a)}</strong></div><span>VS</span><div class="inv-pair-side gold"><small>{escape(name_b)}</small><strong>{escape(b)}</strong></div></div></div>',unsafe_allow_html=True)
+                    st.markdown("**100 simulated singles rounds per lineup**")
+                    st.dataframe(pd.DataFrame([{"Lineup":"Starting","Wins":current["wins"],"Ties":current["ties"],"Losses":current["losses"]},
+                        {"Lineup":"Best","Wins":best["wins"],"Ties":best["ties"],"Losses":best["losses"]}]),hide_index=True,width="stretch")
+                    st.caption("With a rare comeback, zero wins in 100 trials is possible even with a nonzero win probability. The more precise model odds, not the noisy sample counts, determine the ranking.")
+                    st.caption("This is a theoretical best fixed lineup. The other captain controls their snake-draft turns, so this lineup is not guaranteed to be achievable unilaterally.")
+                    def apply_comeback():
+                        modes[first]="Optimized comeback lineup"
+                    st.button("Use this lineup for singles →",type="primary",width="stretch",key="apply_comeback_"+wk+first,on_click=apply_comeback)
+                if existing:
+                    st.caption("Completing singles replaces the saved baseline and resets its saved comparison runs.")
+                if st.button("Play singles & finish tournament →",type="primary",width="stretch",key="sim_finish_singles"):
+                    with st.spinner("Playing the final nine holes…"):
+                        data=finish_saved_singles(settings,(ta,tb),r1,r2,matches,first,work.get("played_debug",work.get("debug")))
+                    st.session_state["scenario_version"]=st.session_state.get("scenario_version",0)+1
+                    st.session_state["baseline_scenario"]={"settings":settings,"data":data}
+                    st.session_state["analysis_runs"]=[]
+                    st.session_state.pop("balance_result",None)
+                    st.session_state["sim_show_setup"]=False
+                    st.session_state["sim_entry"]="captains"
+                    st.rerun()
             if not work.get("from_results"):
                 if st.button("← Change team matchups (replays Rounds 1 & 2)",width="stretch",key="sim_singles_back"):
                     st.session_state["sim_entry"]="pairings"
