@@ -5,6 +5,7 @@ from war_room import outcome_odds, best_singles_lineups, draft_options, partners
 from tournament_rules import (hole_winner_from_strokes, score_round, score_tournament,
     result_for_scores, validate_team_matchups, validate_locked_matchups, winning_threshold)
 import streamlit as st
+from streamlit.components.v1 import html as draft_clock_component
 import random
 import time
 import itertools
@@ -418,6 +419,71 @@ def draft_pick_commentary(sequence, order, captains, handicaps, consistency, pro
         notes.append(intro+" "+reason)
         pool.remove(pick)
     return notes
+
+
+def draft_clock_markup(pick, team, handicap, index, side, playing, phase_remaining, deadline_epoch_ms):
+    """Stable iframe markup: the browser paints the clock, not Streamlit reruns."""
+    color="#D5BB83" if side=="B" else "#123C2C"
+    ink="#123C2C" if side=="B" else "#FFFDF7"
+    accent="#123C2C" if side=="B" else "#DEC58C"
+    return f"""<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+* {{box-sizing:border-box}}
+html,body {{margin:0;padding:0;overflow:hidden;background:transparent;}}
+.card {{position:relative;height:150px;margin:2px 2px 3px;border-radius:11px;background:{color};color:{ink};text-align:center;font-family:system-ui,-apple-system,sans-serif;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;padding:10px 8px;}}
+svg {{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible;}}
+path {{fill:none;stroke-width:3;stroke-linecap:butt;}}
+#track {{stroke:{accent};opacity:.20;}}
+#sweep {{stroke:{accent};}}
+small {{font-size:11px;letter-spacing:.07em;color:{accent};font-weight:600;}}
+strong {{font:600 30px/1.1 Georgia,serif;max-width:96%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}}
+.detail {{font-size:12px;color:{accent};}}
+#clock {{margin-top:4px;background:rgba(127,127,127,.14);border-radius:5px;padding:4px 10px;font-size:11px;font-weight:700;letter-spacing:.08em;font-variant-numeric:tabular-nums;}}
+</style></head><body>
+<div class="card" id="card">
+<svg id="outline" aria-hidden="true"><path id="track"/><path id="sweep"/></svg>
+<small>PICK {index+1} OF 10 · {escape(team)}</small><strong>{escape(pick)}</strong>
+<div class="detail">{handicap:g} HCP · {escape(team)} selects</div><div id="clock"></div>
+</div>
+<script>
+const duration=7, playing={str(bool(playing)).lower()}, initial={float(phase_remaining):.6f}, deadline={int(deadline_epoch_ms or 0)}, lastPick={str(index==9).lower()};
+const card=document.getElementById('card'), svg=document.getElementById('outline'), track=document.getElementById('track'), sweep=document.getElementById('sweep'), clock=document.getElementById('clock');
+let length=0, shown=-1, frame=0;
+const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Use a single browser timeline. If device and server clocks disagree,
+// fall back to the phase duration rather than letting the clock jump.
+const wallRemaining=(deadline-Date.now())/1000;
+const startRemaining=playing && Math.abs(wallRemaining-initial)<2 ? Math.max(0,Math.min(initial,wallRemaining)) : initial;
+const started=performance.now();
+function remaining(now) {{return playing ? Math.max(0,startRemaining-(now-started)/1000) : initial;}}
+function geometry() {{
+  const w=card.clientWidth,h=card.clientHeight,p=2,r=10,c=w/2;
+  if(w<30 || h<30)return;
+  svg.setAttribute('viewBox','0 0 '+w+' '+h);
+  // Closed path starts at top center, follows the actual rounded rectangle,
+  // and finishes at precisely the same point, without stretching the corners.
+  const d='M '+c+' '+p+' H '+(w-p-r)+' Q '+(w-p)+' '+p+' '+(w-p)+' '+(p+r)+' V '+(h-p-r)+' Q '+(w-p)+' '+(h-p)+' '+(w-p-r)+' '+(h-p)+' H '+(p+r)+' Q '+p+' '+(h-p)+' '+p+' '+(h-p-r)+' V '+(p+r)+' Q '+p+' '+p+' '+(p+r)+' '+p+' Z';
+  track.setAttribute('d',d);sweep.setAttribute('d',d);length=sweep.getTotalLength();
+}}
+function paint(now) {{
+  const left=remaining(now), seconds=Math.ceil(left);
+  const fraction=(reduced ? Math.ceil(left) : left)/duration;
+  if(length) {{
+    sweep.setAttribute('stroke-dasharray',(length*Math.min(1,fraction))+' '+(length+1));
+    sweep.style.visibility=left>0?'visible':'hidden';
+  }}
+  if(seconds!==shown) {{
+    shown=seconds;
+    clock.textContent=left<=0 && lastPick?'DRAFT COMPLETE':(!playing?'PAUSED · ':lastPick?'DRAFT COMPLETE IN · ':'NEXT PICK · ')+seconds+'s';
+  }}
+}}
+function animate(now) {{paint(now);if(playing && remaining(now)>0)frame=requestAnimationFrame(animate);}}
+geometry();paint(performance.now());
+if(window.ResizeObserver)new ResizeObserver(()=>{{geometry();paint(performance.now());}}).observe(card);
+else window.addEventListener('resize',()=>{{geometry();paint(performance.now());}});
+if(playing)frame=requestAnimationFrame(animate);
+window.addEventListener('pagehide',()=>cancelAnimationFrame(frame));
+</script></body></html>"""
 
 
 # Gross-score sampling now lives in performance_model.py.
@@ -1528,59 +1594,56 @@ with simulator:
                     if len(picks)==10 and "commentary_seed" not in flow:
                         flow["commentary_seed"]=random.SystemRandom().randrange(2**32)
                     def start_draft_reveal():
-                        flow["reveal"]={"index":0,"playing":True,"deadline":None,"remaining":7.0}
+                        flow["reveal"]={"index":0,"playing":True,"deadline":None,"remaining":7.0,"phase_remaining":7.0,"deadline_epoch_ms":0}
                     if flow.get("reveal") and len(picks)==10:
                         section_heading("The Invitational draft","Ten picks. Two captains. Plenty to argue about.")
                         commentary=draft_pick_commentary(picks,order,selected_captains,custom_handicaps,custom_consistency,flow["profiles"],mode=="Simulate snake draft",seed=flow["commentary_seed"])
-                        @st.fragment(run_every=0.1)
+                        @st.fragment(run_every=0.5)
                         def draft_reveal():
                             reveal=flow["reveal"]
                             duration=7.0
                             i=reveal["index"]
                             now=time.monotonic()
                             reveal.setdefault("remaining",duration)
+                            reveal.setdefault("phase_remaining",reveal["remaining"])
+                            reveal.setdefault("deadline_epoch_ms",0)
+                            def begin_phase(left,playing):
+                                reveal["remaining"]=left
+                                reveal["phase_remaining"]=left
+                                reveal["playing"]=playing
+                                reveal["deadline"]=time.monotonic()+left if playing else None
+                                reveal["deadline_epoch_ms"]=int((time.time()+left)*1000) if playing else 0
                             if reveal["playing"]:
-                                if reveal["deadline"] is None:
-                                    reveal["deadline"]=now+duration
+                                if reveal["deadline"] is None or not reveal["deadline_epoch_ms"]:
+                                    begin_phase(reveal["remaining"],True)
                                 if now>=reveal["deadline"]:
                                     if i<9:
                                         i+=1
                                         reveal["index"]=i
-                                        reveal["deadline"]=now+duration
+                                        begin_phase(duration,True)
                                     else:
-                                        reveal["playing"]=False
-                                        reveal["deadline"]=None
-                                        reveal["remaining"]=0.0
+                                        begin_phase(0.0,False)
                                 if reveal["playing"]:
-                                    reveal["remaining"]=max(0.0,min(duration,reveal["deadline"]-now))
-                            remaining=max(0.0,min(duration,reveal["remaining"]))
-                            percent=100*remaining/duration
-                            tick_seconds=min(.1,remaining) if reveal["playing"] else 0.0
-                            offset=100-percent
-                            next_offset=min(100.0,offset+100*tick_seconds/duration)
-                            seconds=int(-(-remaining//1))
+                                    reveal["remaining"]=max(0.0,min(duration,reveal["deadline"]-time.monotonic()))
+                            remaining=reveal["remaining"]
                             pick=picks[i]
                             side=order[i]
                             roster_now=current_teams(picks[:i+1])
-                            color="gold" if side=="B" else "green"
-                            clock_label=("DRAFT COMPLETE" if i==9 and remaining==0 else
-                                         f"{'NEXT PICK' if i<9 else 'DRAFT COMPLETE IN'} · {seconds}s" if reveal["playing"] else f"PAUSED · {seconds}s")
-                            outline=f'<svg class="inv-draft-outline" viewBox="0 0 360 140" preserveAspectRatio="none" aria-hidden="true"><path class="inv-draft-outline-track" d="M180 3 H346 Q357 3 357 14 V126 Q357 137 346 137 H14 Q3 137 3 126 V14 Q3 3 14 3 Z" pathLength="100"/><path class="inv-draft-outline-fill" d="M180 3 H346 Q357 3 357 14 V126 Q357 137 346 137 H14 Q3 137 3 126 V14 Q3 3 14 3 Z" pathLength="100" stroke-dasharray="100 100" stroke-dashoffset="{offset:.3f}" style="--clock-from:{offset:.3f};--clock-to:{next_offset:.3f};--clock-duration:{tick_seconds:.3f}s"/></svg>'
-                            st.markdown(f'<div class="inv-draft-reveal {color}">{outline}<div class="inv-draft-reveal-content"><small>PICK {i+1} OF 10 · {escape(side_names[side])}</small><strong>{escape(pick)}</strong><span>{custom_handicaps[pick]:g} HCP · {escape(side_names[side])} selects</span><div class="inv-draft-clock">{clock_label}</div></div></div><div class="inv-draft-commentary"><small>CLUBHOUSE COMMENTARY</small><p>{escape(commentary[i])}</p></div>',unsafe_allow_html=True)
+                            # Identical srcdoc on every ordinary tick: the iframe and
+                            # its requestAnimationFrame timeline survive rerenders.
+                            draft_clock_component(draft_clock_markup(pick,side_names[side],custom_handicaps[pick],i,side,
+                                reveal["playing"],reveal["phase_remaining"],reveal["deadline_epoch_ms"]),height=155,scrolling=False)
+                            st.markdown(f'<div class="inv-draft-commentary"><small>CLUBHOUSE COMMENTARY</small><p>{escape(commentary[i])}</p></div>',unsafe_allow_html=True)
                             st.progress((i+1)/10)
                             def toggle_draft_clock():
-                                moment=time.monotonic()
                                 if reveal["playing"]:
-                                    reveal["remaining"]=max(0.0,min(duration,(reveal["deadline"] or moment)-moment))
-                                    reveal["deadline"]=None
-                                    reveal["playing"]=False
+                                    left=max(0.0,min(duration,(reveal["deadline"] or time.monotonic())-time.monotonic()))
+                                    begin_phase(left,False)
                                 else:
-                                    reveal["deadline"]=moment+reveal["remaining"]
-                                    reveal["playing"]=True
+                                    begin_phase(reveal["remaining"],True)
                             def next_draft_pick():
                                 reveal["index"]=min(9,reveal["index"]+1)
-                                reveal["remaining"]=duration
-                                reveal["deadline"]=time.monotonic()+duration if reveal["playing"] else None
+                                begin_phase(duration,reveal["playing"])
                             if i<9 or remaining>0:
                                 left,right=st.columns(2,gap="small")
                                 left.button("Pause" if reveal["playing"] else "Resume",width="stretch",key="draft_play_pause",on_click=toggle_draft_clock)
@@ -1590,6 +1653,7 @@ with simulator:
                                 st.rerun()
                             st.markdown(team_cards_html(roster_now["A"],roster_now["B"],selected_captains,custom_handicaps),unsafe_allow_html=True)
                         draft_reveal()
+
                     elif mode=="Simulate snake draft" and not picks:
                         section_heading("Ready to draft?","Watch the captains build their teams, or skip straight to the results.")
                         st.caption(f"✓ {side_names[draft_first]} picks first · Simulated snake draft")
