@@ -863,12 +863,12 @@ st.markdown("""
  .inv-header.inv-masthead {padding:.35rem .25rem .35rem;}
  .inv-masthead .inv-rules-heading {margin:.6rem 0 0;padding:.45rem 0 0;}
 }
+.inv-summary .inv-rules-heading {text-align:center;color:#6D644F;font-size:.72rem;letter-spacing:.11em;font-weight:700;margin:.1rem 0 .55rem;padding:.15rem 0 .45rem;border-bottom:1px solid #D2C8B4;}
 </style>
 <div class="inv-header inv-masthead">
 <div class="inv-title" role="heading" aria-level="1">INSERTION</div>
 <div class="inv-wordmark">INVITATIONAL</div>
 <div class="inv-location">MESQUITE, NEVADA · 2027</div>
-<div class="inv-rules-heading">TOURNAMENT FORMAT &amp; RULES</div>
 </div>
 """, unsafe_allow_html=True)
 
@@ -897,6 +897,7 @@ def show_team_cards(team_a, team_b, captains=None, handicaps=None):
 
 st.markdown("""
 <div class="inv-summary" aria-label="Tournament scoring reference">
+<div class="inv-rules-heading">TOURNAMENT FORMAT &amp; RULES</div>
 <div class="inv-meta">12 golfers · 2 teams of 6 · 27 holes each</div>
 <div class="inv-key">
 <div><span>ROUND 1</span><strong>Scramble</strong><span class="inv-round-points">27 pts</span></div>
