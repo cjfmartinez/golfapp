@@ -331,6 +331,54 @@ def snake_team_draft(captains, handicaps, first="A", consistency=None,
     return [teams["A"], teams["B"]], pool
 
 
+def draft_pick_commentary(sequence, order, captains, handicaps, consistency, profiles, simulated=True):
+    """Describe actual picks and available alternatives without inventing lookahead."""
+    pool=[p for p in handicaps if p not in captains]
+    ratings={}
+    for p in pool:
+        stats=[matchup_statistics((p,),(q,),handicaps,"singles",consistency) for q in handicaps if q!=p]
+        ratings[p]=tuple(sum(v[k] for v in stats)/len(stats) for k in ("win_prob","exp_margin","variance"))
+    names=dict(zip(("A","B"),captains))
+    notes=[]
+    for i,(side,pick) in enumerate(zip(order,sequence)):
+        captain=names[side]
+        rival=names["B" if side=="A" else "A"]
+        profile=profiles[0 if side=="A" else 1]
+        if len(pool)==1:
+            notes.append(f"{captain} gets {pick}, the last golfer on the board. No scouting genius required here. The teams are set; now the excuses have to wait until the course.")
+            pool.remove(pick)
+            continue
+        if i==0:
+            intro=f"{captain} opens the draft with {pick}."
+        elif order[i-1]==side:
+            intro=f"{captain} is straight back on the clock. After grabbing {sequence[i-1]}, he adds {pick} before {rival} gets another look."
+        else:
+            intro=f"After {rival} takes {sequence[i-1]}, {captain} answers with {pick}."
+        low=min(handicaps[p] for p in pool)
+        lowest=[p for p in pool if handicaps[p]==low]
+        if not simulated:
+            reason="That's your call, not the computer's. Let's see whether it ages well."
+        elif pick in lowest:
+            reason=("That's the lowest handicap left — the best golfer by handicap, for anyone still doing the math. " if len(lowest)==1 else "That's one of the lowest handicaps still available. ")
+            if profile=="Conservative":
+                reason+="The captain's strategy also favors steadier scoring. Free points are not on the shopping list."
+            elif profile=="Aggressive":
+                reason+="The strategy favors grabbing scoring upside. Why leave that on the board for the other guy?"
+            else:
+                reason+="The model likes the mix of scoring strength and risk. Not much reason to overthink it."
+        else:
+            alternative=max(lowest,key=lambda p:ratings[p][1])
+            if ratings[pick][2]<ratings[alternative][2] and ratings[pick][1]<ratings[alternative][1]:
+                reason=f"He passes on {alternative}, a lower handicap, for a player with a steadier projected scoring spread. Apparently fewer disasters are worth something."
+            elif ratings[pick][1]>ratings[alternative][1]:
+                reason=f"He passes on lower-handicap {alternative}. The scoring model actually expects {pick} to win more hole points across the field. Handicaps aren't the whole story."
+            else:
+                reason=f"He leaves lower-handicap {alternative} on the board. His {profile.lower()} strategy rates {pick}'s overall combination of scoring and risk more highly. Bold call; save the receipts."
+        notes.append(intro+" "+reason)
+        pool.remove(pick)
+    return notes
+
+
 # Gross-score sampling now lives in performance_model.py.
 
 def make_unique_columns(cols):
@@ -1011,6 +1059,11 @@ st.markdown("""
  .st-key-draft_workspace [data-testid="stHorizontalBlock"]:has([class*="st-key-draft_tile_"]), .st-key-draft_workspace [data-testid="stHorizontalBlock"]:has(.inv-captain-card) {flex-wrap:nowrap!important;gap:.5rem!important;}
  .st-key-draft_workspace [data-testid="stHorizontalBlock"]:has([class*="st-key-draft_tile_"]) > [data-testid="stColumn"], .st-key-draft_workspace [data-testid="stHorizontalBlock"]:has(.inv-captain-card) > [data-testid="stColumn"] {flex:1 1 0!important;min-width:0!important;width:0!important;}
 }
+.inv-draft-reveal.gold {background:#D5BB83;color:#123C2C;}
+.inv-draft-reveal.gold small,.inv-draft-reveal.gold span {color:#21372C;}
+.inv-draft-commentary {background:#FFFDF7;border:1px solid #D9CEB7;border-radius:9px;padding:.7rem .8rem;margin:.5rem 0;}
+.inv-draft-commentary small {display:block;color:#80642F;font-weight:700;letter-spacing:.06em;font-size:.72rem;margin-bottom:.3rem;}
+.inv-draft-commentary p {color:#21372C;font-size:.9rem;line-height:1.45;margin:0;}
 </style>
 """ + ("" if player_workspace or st.session_state.get("baseline_scenario") else """
 <div class="inv-header inv-masthead">
@@ -1419,15 +1472,48 @@ with simulator:
                         for side,pick in zip(order,pick_list):
                             result[side].append(pick)
                         return result
-                    def watch_draft(sequence):
-                        screen=st.empty()
-                        for i,pick in enumerate(sequence):
+                    def start_draft_reveal():
+                        flow["reveal"]={"index":0,"playing":True,"deadline":None}
+                    if flow.get("reveal") and len(picks)==10:
+                        section_heading("The Invitational draft","Ten picks. Two captains. Plenty to argue about.")
+                        commentary=draft_pick_commentary(picks,order,selected_captains,custom_handicaps,custom_consistency,flow["profiles"],mode=="Simulate snake draft")
+                        @st.fragment(run_every=1)
+                        def draft_reveal():
+                            reveal=flow["reveal"]
+                            i=reveal["index"]
+                            now=time.monotonic()
+                            # Give everyone enough time to read; never skip unseen picks.
+                            duration=lambda idx:max(8.0,min(15.0,len(commentary[idx].split())/3.0))
+                            if reveal["deadline"] is None:
+                                reveal["deadline"]=now+duration(i)
+                            elif reveal["playing"] and now>=reveal["deadline"] and i<9:
+                                i+=1
+                                reveal["index"]=i
+                                reveal["deadline"]=now+duration(i)
+                            if i==9:
+                                reveal["playing"]=False
+                            pick=picks[i]
                             side=order[i]
-                            roster_now=current_teams(sequence[:i+1])
-                            screen.markdown(f'<div class="inv-draft-reveal"><small>PICK {i+1} OF 10 · {escape(side_names[side])}</small><strong>{escape(pick)}</strong><span>{custom_handicaps[pick]:g} HCP · {escape(side_names[side])} selects</span></div>'+team_cards_html(roster_now["A"],roster_now["B"],selected_captains,custom_handicaps),unsafe_allow_html=True)
-                            time.sleep(.85)
-                        screen.empty()
-                    if mode=="Simulate snake draft" and not picks:
+                            roster_now=current_teams(picks[:i+1])
+                            color="gold" if side=="B" else "green"
+                            st.markdown(f'<div class="inv-draft-reveal {color}"><small>PICK {i+1} OF 10 · {escape(side_names[side])}</small><strong>{escape(pick)}</strong><span>{custom_handicaps[pick]:g} HCP · {escape(side_names[side])} selects</span></div><div class="inv-draft-commentary"><small>CLUBHOUSE COMMENTARY</small><p>{escape(commentary[i])}</p></div>',unsafe_allow_html=True)
+                            st.progress((i+1)/10)
+                            if i<9:
+                                left,right=st.columns(2,gap="small")
+                                if left.button("Pause" if reveal["playing"] else "Resume",width="stretch",key="draft_play_pause"):
+                                    reveal["playing"]=not reveal["playing"]
+                                    reveal["deadline"]=time.monotonic()+duration(i)
+                                    st.rerun(scope="fragment")
+                                if right.button("Next pick →",width="stretch",key="draft_next_pick"):
+                                    reveal["index"]=i+1
+                                    reveal["deadline"]=None
+                                    st.rerun(scope="fragment")
+                            if st.button("View final rosters →" if i==9 else "Skip to final rosters →",type="primary",width="stretch",key="draft_end_reveal"):
+                                flow.pop("reveal",None)
+                                st.rerun()
+                            st.markdown(team_cards_html(roster_now["A"],roster_now["B"],selected_captains,custom_handicaps),unsafe_allow_html=True)
+                        draft_reveal()
+                    elif mode=="Simulate snake draft" and not picks:
                         section_heading("Ready to draft?","Watch the captains build their teams, or skip straight to the results.")
                         st.caption(f"✓ {side_names[draft_first]} picks first · Simulated snake draft")
                         with st.expander("Optional · Captain strategies"):
@@ -1451,7 +1537,7 @@ with simulator:
                                     positions[side]+=1
                             picks.extend(sequence)
                             if watch:
-                                watch_draft(sequence)
+                                start_draft_reveal()
                             st.rerun()
                     elif mode=="Make the picks yourself" and len(picks)<10:
                         turn=order[len(picks)]
@@ -1475,14 +1561,17 @@ with simulator:
                         if picks and st.button("Undo last pick",width="stretch",key="sim_undo_draft"):
                             flow["choice"]=picks.pop()
                             st.rerun()
-                    if len(picks)==10:
+                    if len(picks)==10 and not flow.get("reveal"):
                         section_heading("Draft complete","The teams are set. Time to figure out who’s playing whom.")
                         st.caption(f"✓ {side_names[draft_first]} picked first · All 12 golfers assigned")
                         drafted=current_teams(picks)
                         show_team_cards(drafted["A"],drafted["B"],selected_captains,custom_handicaps)
                         with st.expander("View draft order & picks"):
+                            notes=draft_pick_commentary(picks,order,selected_captains,custom_handicaps,custom_consistency,flow["profiles"],mode=="Simulate snake draft")
                             for i,(side,pick) in enumerate(zip(order,picks),1):
                                 st.markdown(f"**{i}. {side_names[side]}** — {pick} · {custom_handicaps[pick]:g} HCP")
+                                st.write(notes[i-1])
+                            st.caption("Simulated captains rank the remaining field by scoring strength and risk. The commentary describes the sequence, not a full counter-draft strategy.")
                         if valid and st.button("Review team-round matchups →",type="primary",width="stretch",key="generate_tournament"):
                             profile_a,profile_b=flow["profiles"]
                             settings={"handicaps":custom_handicaps.copy(),"consistency":custom_consistency.copy(),
@@ -1497,13 +1586,13 @@ with simulator:
                             st.session_state["sim_entry"]="pairings"
                             st.rerun()
                         if st.button("Watch draft replay",width="stretch",key="draft_replay"):
-                            watch_draft(list(picks))
+                            start_draft_reveal()
                             st.rerun()
                         if st.button("Reset draft",width="stretch",key="sim_reset_draft"):
                             picks.clear()
                             flow.pop("choice",None)
                             st.rerun()
-                    if st.button("← Change drafting method",width="stretch",key="draft_execution_back"):
+                    if not flow.get("reveal") and st.button("← Change drafting method",width="stretch",key="draft_execution_back"):
                         flow["mode"]=None
                         picks.clear()
                         flow.pop("choice",None)
