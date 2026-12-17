@@ -811,6 +811,8 @@ st.markdown("""
  .inv-points span { font-size:.75rem; }
  .inv-draft { font-size:.82rem; }
 }
+[class*="st-key-war_tile_"] { background:#E6EBDD; border-radius:9px; }
+[class*="st-key-war_tile_Singles"] { background:#E4D3A8; }
 </style>
 <div class="inv-header">
 <div class="inv-title" role="heading" aria-level="1">INSERTION</div>
@@ -1239,8 +1241,7 @@ with analysis:
             st.caption("Monte Carlo percentages are estimates. Small differences between runs may be sampling noise; at 500 runs a near-50% win rate has roughly ±4.4 percentage points of sampling uncertainty.")
 
 with war_room:
-    st.subheader("Captain's War Room")
-    st.write("Prepare for the draft, find partnerships and explore how your decisions could change the tournament. Nothing here changes the original scenario or the official score.")
+    st.markdown('<div class="inv-header" style="padding:.8rem .5rem"><div class="inv-title" style="font-size:1.4rem">Captain’s War Room</div><div class="inv-wordmark" style="font-size:.78rem;letter-spacing:.06em">Prepare. Strategize. Compete.</div></div>',unsafe_allow_html=True)
     if not baseline:
         st.info("Generate a tournament to establish the player field.")
     else:
@@ -1263,10 +1264,31 @@ with war_room:
             initial_captains = detail["Captains"]
         wk = v+"_"+str(source_options.index(source))
         names = list(h)
-        section_heading("Choose your activity", "Pick one task. Everything else stays out of the way.")
-        section = st.radio("What are you preparing for?",
-            ["Player scouting", "Team draft", "Team-round partnerships", "Singles strategy"],
-            horizontal=False, key="war_section_"+wk, label_visibility="collapsed")
+        activity_key = "war_activity_"+wk
+        section = st.session_state.get(activity_key)
+        activities = [
+            ("Player scouting", "Player scouting", "Know your competition."),
+            ("Team draft", "Team draft", "Build your roster."),
+            ("Team-round partnerships", "Partnership strategy", "Find your best pairings."),
+            ("Singles strategy", "Singles strategy", "Make the final 54 points count.")
+        ]
+        if section is None:
+            for start in (0,2):
+                cols = st.columns(2, gap="small")
+                for col,(value,title,desc) in zip(cols,activities[start:start+2]):
+                    with col:
+                        with st.container(border=True, key="war_tile_"+value.replace(" ","_")):
+                            st.markdown(f"**{title}**")
+                            st.caption(desc)
+                            if st.button("Open →",key="war_open_"+wk+value,width="stretch"):
+                                st.session_state[activity_key]=value
+                                st.rerun()
+            st.caption("Practice and explore without changing your saved tournament.")
+        else:
+            if st.button("← All War Room activities",key="war_back_"+wk,width="stretch"):
+                st.session_state.pop(activity_key,None)
+                st.rerun()
+            section_heading(next(title for value,title,desc in activities if value==section))
         if section == "Player scouting":
             player = st.selectbox("Select yourself", names, key="war_player_"+wk)
             rows = []
@@ -1276,8 +1298,14 @@ with war_room:
                 stats = matchup_statistics((player,), (opponent,), h, "singles", c)
                 rows.append({"Opponent": opponent, "Handicap": h[opponent],
                     "Win chance %": 100*stats["win_prob"], "Expected points / 9": (9+stats["exp_margin"])/2})
-            st.dataframe(pd.DataFrame(rows).sort_values("Expected points / 9").round(2), hide_index=True, width="stretch")
-            st.caption("Hardest opponents first. Winning a matchup earns no bonus; every hole matters. Match win chance excludes tied matches.")
+            opponents_table = pd.DataFrame(rows).sort_values("Expected points / 9",ascending=False)
+            favorable, difficult = opponents_table.iloc[0], opponents_table.iloc[-1]
+            st.markdown("#### Your singles outlook")
+            st.markdown(f'<div class="inv-section"><span>MOST FAVORABLE OPPONENT</span><strong>{escape(str(favorable["Opponent"]))}</strong><span>{favorable["Expected points / 9"]:.1f} expected points out of 9</span></div>',unsafe_allow_html=True)
+            st.markdown(f'<div class="inv-section"><span>TOUGHEST OPPONENT</span><strong>{escape(str(difficult["Opponent"]))}</strong><span>{difficult["Expected points / 9"]:.1f} expected points out of 9</span></div>',unsafe_allow_html=True)
+            with st.expander("Compare all singles opponents"):
+                st.dataframe(opponents_table.round(2), hide_index=True, width="stretch")
+                st.caption("Ranked by expected hole points, not match wins. Match win chance excludes ties.")
             st.markdown("#### Compare potential partners")
             rows = []
             for partner in names:
@@ -1291,8 +1319,13 @@ with war_room:
                     averages[fmt] = (9+sum(margins)/len(margins))/2
                 rows.append({"Partner":partner,"Scramble / 9":averages["scramble"],
                     "Alternate / 9":averages["alt"],"Combined / 18":sum(averages.values())})
-            st.dataframe(pd.DataFrame(rows).sort_values("Combined / 18",ascending=False).round(2),hide_index=True,width="stretch")
-            st.caption("Each partner is evaluated against every possible opposing pair in the remaining field. This measures projected scoring, not personal chemistry.")
+            partners_table = pd.DataFrame(rows).sort_values("Combined / 18",ascending=False)
+            best_partner = partners_table.iloc[0]
+            st.markdown(f'<div class="inv-section"><span>HIGHEST PROJECTED COMBINED POINTS</span><strong>{escape(str(best_partner["Partner"]))}</strong><span>{best_partner["Combined / 18"]:.1f} / 18 · Scramble {best_partner["Scramble / 9"]:.1f} · Alt shot {best_partner["Alternate / 9"]:.1f}</span></div>',unsafe_allow_html=True)
+            st.caption("Based on expected points across both locked team rounds, averaged over all possible opposing pairs in the remaining field.")
+            with st.expander("Compare all potential partners"):
+                st.dataframe(partners_table.round(2),hide_index=True,width="stretch")
+                st.caption("This is a field-wide individual comparison, not a full team recommendation or a measure of personal chemistry.")
         elif section == "Team draft":
             st.markdown("#### Practice the snake draft")
             with st.expander("Draft setup · captains, approaches and first pick", expanded=False):
@@ -1301,7 +1334,7 @@ with war_room:
                 cb=st.selectbox("Captain B",other,index=other.index(initial_captains[1]) if initial_captains[1] in other else 0,key="war_cb_"+wk+ca)
                 pa=st.selectbox(f"Team {ca} approach",PROFILE_NAMES,index=1,key="war_pa_"+wk)
                 pb=st.selectbox(f"Team {cb} approach",PROFILE_NAMES,index=1,key="war_pb_"+wk)
-                first=st.radio("Who drafts first?",["A","B"],horizontal=True,key="war_first_"+wk)
+                first=st.radio("Who drafts first?",["A","B"],format_func=lambda side: f"Team {ca if side=='A' else cb}",horizontal=True,key="war_first_"+wk)
             st.caption(f"{ca} vs {cb} · {pa} / {pb} · Team {ca if first == 'A' else cb} picks first")
             wa,wb=DEFAULT_STRATEGY_PROFILES[pa],DEFAULT_STRATEGY_PROFILES[pb]
             pk="war_picks_"+wk+repr((ca,cb,first))
@@ -1355,18 +1388,25 @@ with war_room:
                     st.caption("Each estimate projects the remaining draft using both captains' selected approaches and fixed projected fixtures. The opposing captain can choose differently.")
                     st.dataframe(table[["Pick","Individual singles / 9","Projected A","Projected B"]].round(2),hide_index=True,width="stretch")
             else:
-                st.success("Draft complete. Your actual selections can now be used as a roster scenario.")
-                if st.button("Use these teams in War Room",key="war_use_"+wk):
-                    st.session_state["war_drafted_"+wk]=[teams["A"],teams["B"]]
-                    st.success("Saved for partnership and singles tools below.")
-        else:
+                st.session_state["war_drafted_"+wk]=[teams["A"],teams["B"]]
+                st.success("Draft complete. These teams are now available in the partnership and singles tools.")
+                if st.button("Plan partnerships →",key="war_use_"+wk,type="primary",width="stretch"):
+                    st.session_state[activity_key]="Team-round partnerships"
+                    st.rerun()
+                if st.button("Plan singles →",key="war_use_singles_"+wk,width="stretch"):
+                    st.session_state[activity_key]="Singles strategy"
+                    st.rerun()
+        elif section in ("Team-round partnerships","Singles strategy"):
             draft_teams=st.session_state.get("war_drafted_"+wk)
-            if draft_teams and st.checkbox("Use completed practice draft",key="war_use_draft_"+wk+section):
+            if draft_teams and st.checkbox("Use completed practice draft",value=True,key="war_use_draft_"+wk+section):
                 roster_a,roster_b=draft_teams
-            show_team_cards(roster_a,roster_b,handicaps=h)
+                initial_captains=[roster_a[0],roster_b[0]]
+            team_names={"A":f"Team {initial_captains[0]}","B":f"Team {initial_captains[1]}"}
+            with st.expander("View team rosters"):
+                show_team_cards(roster_a,roster_b,initial_captains,h)
             if section=="Team-round partnerships":
                 section_heading("Build your three partnerships", "Find a lineup that holds up across both team rounds, even against a difficult opposing lineup.")
-                side=st.radio("Your team",["A","B"],horizontal=True,key="war_pair_side_"+wk)
+                side=st.radio("Your team",["A","B"],format_func=lambda side:team_names[side],horizontal=True,key="war_pair_side_"+wk)
                 own,opp=(roster_a,roster_b) if side=="A" else (roster_b,roster_a)
                 signature=repr((own,opp,h,c))
                 cached=st.session_state.get("war_partnership_plan")
@@ -1433,14 +1473,14 @@ with war_room:
                 st.caption("Compares 15 own lineups against 90 opposing configurations each. All configurations are equally weighted for the average. This is a conservative partnership benchmark, not a simulation of the actual contested pairing draft.")
             else:
                 section_heading("Enter the current score", "Use the score after scramble and alternate shot.")
-                score_a=st.number_input("Team A points after Round 2",min_value=0.0,max_value=54.0,value=float(data["r1"][1]+data["r2"][1]),step=.5,key="war_score_"+wk)
+                score_a=st.number_input(f"{team_names['A']} points after Round 2",min_value=0.0,max_value=54.0,value=float(data["r1"][1]+data["r2"][1]),step=.5,key="war_score_"+wk)
                 score_b=54-score_a
                 left,right=st.columns(2)
-                left.metric("Team A needs to win",f"{54.5-score_a:g} / 54")
-                right.metric("Team B needs to win",f"{54.5-score_b:g} / 54")
+                left.metric(f"{team_names['A']} needs",f"{54.5-score_a:g} / 54")
+                right.metric(f"{team_names['B']} needs",f"{54.5-score_b:g} / 54")
                 st.caption(f"Current score: {score_a:g}–{score_b:g}. Enter the real score from Squabbit or experiment with hypothetical leads.")
                 leader="A" if score_a>score_b else "B"
-                initiative=st.radio("Who picks first in singles?",["A","B"],index=0 if leader=="A" else 1,horizontal=True,key="war_singles_first_"+wk)
+                initiative=st.radio("Who picks first in singles?",["A","B"],format_func=lambda side:team_names[side],index=0 if leader=="A" else 1,horizontal=True,key="war_singles_first_"+wk+repr((roster_a,roster_b,score_a)))
                 standard=snake_draft_singles_matchups(roster_a,roster_b,h,initiative,c)
                 section_heading("Choose singles matchups", "Start with the simulated draft or build your own lineup.")
                 mode=st.radio("Singles lineups",["Simulated snake draft","Choose matchups manually"],key="war_singles_mode_"+wk)
@@ -1454,10 +1494,10 @@ with war_room:
                         available.remove(rival)
                 odds=outcome_odds([((a,),(b,),"singles") for a,b in matches],h,c,score_a,score_b)
                 left,mid,right=st.columns(3)
-                left.metric("Team A wins",f"{100*odds['a_win']:.1f}%")
+                left.metric(f"{team_names['A']} wins",f"{100*odds['a_win']:.1f}%")
                 mid.metric("Tie",f"{100*odds['tie']:.1f}%")
-                right.metric("Team B wins",f"{100*odds['b_win']:.1f}%")
-                st.dataframe(pd.DataFrame([{"Team A":a,"Team B":b,"A expected / 9":(9+matchup_statistics((a,),(b,),h,"singles",c)["exp_margin"])/2} for a,b in matches]).round(2),hide_index=True,width="stretch")
+                right.metric(f"{team_names['B']} wins",f"{100*odds['b_win']:.1f}%")
+                st.dataframe(pd.DataFrame([{team_names["A"]:a,team_names["B"]:b,f"{initial_captains[0]} team pts / 9":(9+matchup_statistics((a,),(b,),h,"singles",c)["exp_margin"])/2} for a,b in matches]).round(2),hide_index=True,width="stretch")
                 if st.button("Compare all 720 possible singles lineups",key="war_compare_"+wk):
                     rows=best_singles_lineups(roster_a,roster_b,h,c,score_a,score_b)
                     st.session_state["war_lineups"]={"signature":repr((wk,roster_a,roster_b,score_a)),"rows":rows}
@@ -1466,8 +1506,8 @@ with war_room:
                     rows=lineups["rows"]
                     for side in ("a","b"):
                         best=max(rows,key=lambda row:row[side+"_win"])
-                        st.markdown(f"**Best theoretical lineup for Team {side.upper()} · {100*best[side+'_win']:.1f}% tournament win chance**")
-                        st.dataframe(pd.DataFrame(best["pairs"],columns=["Team A","Team B"]),hide_index=True,width="stretch")
+                        st.markdown(f"**Best theoretical lineup for {team_names[side.upper()]} · {100*best[side+'_win']:.1f}% tournament win chance**")
+                        st.dataframe(pd.DataFrame(best["pairs"],columns=[team_names["A"],team_names["B"]]),hide_index=True,width="stretch")
                     st.caption("These are theoretical best-case fixed lineups, not guaranteed outcomes of a contested snake draft.")
         st.caption("All estimates assume the provisional independent-hole performance model. No live data or scorecard calibration is used.")
 
