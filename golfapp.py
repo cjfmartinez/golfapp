@@ -950,6 +950,15 @@ st.markdown("""
 .inv-live-score > div:last-child {background:#D5BB83;color:#123C2C;}
 .inv-live-score strong {display:block;font:600 2rem Georgia,serif;}
 .inv-live-score small {display:block;font-size:.8rem;}
+.inv-team-matchup {padding:.4rem .45rem;}
+.inv-team-matchup > div {grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:.3rem;}
+.inv-pair-side {border-radius:6px;padding:.5rem .25rem;align-self:stretch;display:flex;flex-direction:column;justify-content:center;gap:.18rem;}
+.inv-pair-side.green {background:#123C2C;color:#FFFDF7;}
+.inv-pair-side.gold {background:#E4D3A8;color:#123C2C;}
+.inv-team-matchup .inv-pair-side.green strong,.inv-team-matchup .inv-pair-side.green small {color:#FFFDF7;}
+.inv-team-matchup .inv-pair-side.gold strong,.inv-team-matchup .inv-pair-side.gold small {color:#123C2C;}
+.inv-team-matchup .inv-pair-side small {font-size:.69rem;line-height:1.25;}
+.inv-team-matchup .inv-pair-side strong {font-size:.9rem;line-height:1.3;}
 </style>
 """ + ("" if player_workspace or st.session_state.get("baseline_scenario") else """
 <div class="inv-header inv-masthead">
@@ -1378,12 +1387,47 @@ with simulator:
                     available_a=[p for p in available_a if p not in (a1,a2)]
                     available_b=[p for p in available_b if p not in (b1,b2)]
             for i,(a,b) in enumerate(pairs,1):
-                st.markdown(f'<div class="inv-matchup"><small>MATCH {i}</small><div><strong>{escape(" & ".join(a))}</strong><span>VS</span><strong>{escape(" & ".join(b))}</strong></div></div>',unsafe_allow_html=True)
+                scr=matchup_statistics(a,b,h,"scramble",c)
+                alt=matchup_statistics(a,b,h,"alt",c)
+                exp_a=9+(scr["exp_margin"]+alt["exp_margin"])/2
+                exp_b=18-exp_a
+                def pair_panel(pair,team,points,color):
+                    names_html=" &amp; ".join(escape(p) for p in pair)
+                    hcp_html=" · ".join(f"{h[p]:g} HCP" for p in pair)
+                    return f'<div class="inv-pair-side {color}"><small>{escape(team)}</small><strong>{names_html}</strong><small>{hcp_html}</small><small>{points:.1f} projected pts</small></div>'
+                st.markdown(f'<div class="inv-matchup inv-team-matchup"><small>MATCH {i}</small><div>{pair_panel(a,name_a,exp_a,"green")}<span>VS</span>{pair_panel(b,name_b,exp_b,"gold")}</div></div>',unsafe_allow_html=True)
+            st.caption("Projected points are for both rounds combined (18 available per matchup).")
             if mode=="Captain recommendations":
                 with st.expander("Why these matchups?"):
-                    st.caption("The first captain chooses a pair that protects against the toughest projected response. The opponent chooses its best response. The initiator alternates, and both team rounds are considered.")
+                    st.caption("A plain-language interpretation of the simulated captains’ strategy.")
+                    remaining={"A":list(ta),"B":list(tb)}
+                    captains_by_side={"A":ca,"B":cb}
+                    initiative=work.get("debug",{}).get("initiative","A")
+                    for i,(a,b) in enumerate(pairs):
+                        first=initiative if i%2==0 else ("B" if initiative=="A" else "A")
+                        second="B" if first=="A" else "A"
+                        chosen={"A":a,"B":b}
+                        p,q=chosen[first],chosen[second]
+                        p_name,q_name=" & ".join(p)," & ".join(q)
+                        strongest=lambda side,pair: sum(h[x] for x in pair)==sum(sorted(h[x] for x in remaining[side])[:2])
+                        st.markdown(f"**Match {i+1} · {captains_by_side[first]} picks first**")
+                        if len(remaining[first])==2:
+                            st.write(f"Only {p_name} and {q_name} remain on their respective teams. This final matchup is locked by the earlier selections.")
+                        else:
+                            if strongest(first,p):
+                                lead=f"{captains_by_side[first]} opens this matchup with {p_name}, the lowest combined handicap available. It puts a strong pairing on the board and challenges {captains_by_side[second]} to respond."
+                            else:
+                                lead=f"{captains_by_side[first]} puts {p_name} forward rather than simply selecting the two lowest handicaps. The model favors this pairing for how it holds up against a difficult opposing pair across both rounds."
+                            if strongest(second,q):
+                                response=f"{captains_by_side[second]} answers with {q_name}, the lowest combined handicap still available on that team."
+                            else:
+                                response=f"{captains_by_side[second]} counters with {q_name}, the model’s preferred response after weighing projected points and scoring risk across both rounds."
+                            st.write(lead+" "+response)
+                        for side in ("A","B"):
+                            remaining[side]=[x for x in remaining[side] if x not in chosen[side]]
+                    st.caption("The model evaluates the current matchup, not a full draft ahead. It does not explicitly plan a bait-and-switch or predict a captain’s real intentions.")
                     debug=work["debug"].get("first_match")
-                    if debug:
+                    if debug and st.checkbox("Show underlying decision math",key="sim_pair_math_"+wk):
                         st.dataframe(format_debug_df(pd.DataFrame(debug["A_candidates_top3"])),hide_index=True,width="stretch")
                         st.dataframe(format_debug_df(pd.DataFrame(debug["B_best_response_top3"])),hide_index=True,width="stretch")
             if st.button("Play scramble & alternate shot →",type="primary",width="stretch",key="sim_play_team_rounds"):
@@ -1396,6 +1440,7 @@ with simulator:
                 work["leader"]=result_for_scores(work["r1"][1]+work["r2"][1],work["r1"][2]+work["r2"][2])
                 work["tie_first"]=random.choice(["A","B"])
                 work["played_pairs"]=pairs
+                work["played_debug"]=work["debug"] if mode=="Captain recommendations" else {}
                 st.session_state["sim_entry"]="singles"
                 st.rerun()
             if st.button("← Back to team draft",width="stretch",key="sim_pair_back"):
@@ -1465,7 +1510,7 @@ with simulator:
                 st.caption("Completing singles replaces the saved baseline and resets its saved comparison runs.")
             if st.button("Play singles & finish tournament →",type="primary",width="stretch",key="sim_finish_singles"):
                 with st.spinner("Playing the final nine holes…"):
-                    data=finish_saved_singles(settings,(ta,tb),r1,r2,matches,first,work.get("debug"))
+                    data=finish_saved_singles(settings,(ta,tb),r1,r2,matches,first,work.get("played_debug",work.get("debug")))
                 st.session_state["scenario_version"]=st.session_state.get("scenario_version",0)+1
                 st.session_state["baseline_scenario"]={"settings":settings,"data":data}
                 st.session_state["analysis_runs"]=[]
