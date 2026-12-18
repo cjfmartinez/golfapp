@@ -1175,10 +1175,10 @@ st.markdown("""
 .inv-election-entry h2 {font:600 clamp(1.65rem,6.5vw,2.25rem)/1.12 Georgia,serif;color:#FFFDF7!important;margin:0 0 .6rem;padding:0;}
 .inv-election-entry p {color:#F1F2E9;font-size:1rem;line-height:1.5;margin:0;padding:0;}
 .inv-election-entry small {display:block;border-top:1px solid #557565;margin:.95rem 0 0;padding:.7rem 0 0;color:#E4D3A8;font-size:.78rem;line-height:1.35;}
-/* Captain review: a page heading and direct instruction, not a notification banner. */
-.inv-captain-review {margin:.3rem 0 .8rem;padding:.25rem 0 .85rem;border-bottom:1px solid #CBBE9F;color:#123C2C;}
-.inv-captain-review h2 {font:600 clamp(1.65rem,6.5vw,2.25rem)/1.14 Georgia,serif;color:#123C2C!important;margin:0 0 .6rem;padding:0;}
-.inv-captain-review p {color:#354C3D;font-size:1rem;line-height:1.5;margin:0;padding:0;}
+/* Decision screens: a page heading and direct instruction, not a notification banner. */
+.inv-decision-heading {margin:.3rem 0 .8rem;padding:.25rem 0 .85rem;border-bottom:1px solid #CBBE9F;color:#123C2C;}
+.inv-decision-heading h2 {font:600 clamp(1.65rem,6.5vw,2.25rem)/1.14 Georgia,serif;color:#123C2C!important;margin:0 0 .6rem;padding:0;}
+.inv-decision-heading p {color:#354C3D;font-size:1rem;line-height:1.5;margin:0;padding:0;}
 .st-key-election_entry_options [class*="st-key-election_method_"] button {display:flex!important;align-items:center!important;justify-content:flex-start!important;background:#FFFDF7!important;color:#123C2C!important;border:1px solid #BDA46A!important;border-radius:11px!important;min-height:8rem;height:auto!important;width:100%;padding:1rem .95rem!important;text-align:left!important;}
 .st-key-election_entry_options [class*="st-key-election_method_"] button [data-testid="stMarkdownContainer"] {width:100%;text-align:left;}
 .st-key-election_entry_options [class*="st-key-election_method_"] button p {color:#354C3D!important;margin:0!important;text-align:left;font-size:.92rem;line-height:1.45;overflow-wrap:anywhere;}
@@ -2154,7 +2154,7 @@ with simulator:
                         st.rerun()
                 if captain_setup:
                     next_step=("return to your draft" if captain_setup.get("draft_flow",{}).get("first") is not None else "decide who picks first")
-                    st.html('<div class="inv-captain-review"><h2>Are these your captains?</h2>'
+                    st.html('<div class="inv-decision-heading"><h2>Are these your captains?</h2>'
                             f'<p>Tap either captain to change your pick, or lock them in to {next_step}.</p></div>')
                     editing_captain=render_captain_picker(captain_setup,names,custom_handicaps)
                     if captain_setup["votes"] is not None:
@@ -2224,7 +2224,8 @@ with simulator:
                                 st.rerun()
                         advance_coin_toss()
                 elif flow["mode"] is None:
-                    section_heading("Build the teams","The captains and first pick are set. Draft the remaining 10 golfers to complete both rosters.")
+                    st.html('<div class="inv-decision-heading"><h2>Time to build the teams.</h2>'
+                            '<p>Ten golfers remain. Choose whether to simulate the draft or make the picks yourself.</p></div>')
                     st.html(draft_order_summary_markup(flow["first"],side_names,flow["order_method"]))
                     st.markdown("#### Choose how to draft")
                     with st.container(key="draft_method_options",gap="small"):
