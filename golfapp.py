@@ -1178,6 +1178,25 @@ st.markdown("""
 [class*="st-key-draft_tile_"] button p {color:#123C2C;font-size:.85rem;line-height:1.35;}
 [class*="st-key-draft_tile_"][class*="_selected"] button {background:#123C2C!important;border-color:#BDA46A!important;color:#FFFDF7!important;}
 [class*="st-key-draft_tile_"][class*="_selected"] button p {color:#FFFDF7;}
+/* Draft order: the team tiles are the action, not a separate captain-selection screen. */
+[class*="st-key-draft_tile_first_"] button {display:flex!important;align-items:center!important;justify-content:center!important;min-height:8.8rem!important;height:auto!important;padding:.75rem .3rem!important;border-radius:10px!important;box-shadow:none!important;}
+[class*="st-key-draft_tile_first_"] button [data-testid="stMarkdownContainer"] {width:100%;text-align:center;}
+[class*="st-key-draft_tile_first_"] button p {margin:0!important;font-size:.77rem;line-height:1.4;text-align:center;overflow-wrap:anywhere;}
+[class*="st-key-draft_tile_first_"] button strong:first-of-type {display:inline-block;font:600 clamp(1.05rem,4.4vw,1.55rem)/1.15 Georgia,serif;margin:.15rem 0 .35rem;}
+[class*="st-key-draft_tile_first_"] button strong:last-of-type {display:block;width:100%;box-sizing:border-box;font:600 .83rem/1.3 sans-serif;margin:.55rem 0 0;padding:.48rem .2rem;border-radius:6px;}
+[class*="st-key-draft_tile_first_"][class*="_green"] button {background:#123C2C!important;color:#FFFDF7!important;border-color:#BDA46A!important;}
+[class*="st-key-draft_tile_first_"][class*="_green"] button p,[class*="st-key-draft_tile_first_"][class*="_green"] button strong:first-of-type {color:#FFFDF7!important;}
+[class*="st-key-draft_tile_first_"][class*="_green"] button strong:last-of-type {background:#DEC58C;color:#123C2C!important;}
+[class*="st-key-draft_tile_first_"][class*="_gold"] button {background:#D5BB83!important;color:#123C2C!important;border-color:#BDA46A!important;}
+[class*="st-key-draft_tile_first_"][class*="_gold"] button p,[class*="st-key-draft_tile_first_"][class*="_gold"] button strong:first-of-type {color:#123C2C!important;}
+[class*="st-key-draft_tile_first_"][class*="_gold"] button strong:last-of-type {background:#123C2C;color:#FFFDF7!important;}
+[class*="st-key-draft_tile_first_"] button:focus-visible {outline:2px solid #80642F!important;outline-offset:2px;}
+.st-key-draft_coin_action button {background:#FFFDF7!important;color:#123C2C!important;border:1px solid #BDA46A!important;border-radius:9px!important;min-height:2.8rem;}
+.st-key-draft_coin_action button p {color:#123C2C;font-weight:600;}
+.inv-first-pick {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.25rem .7rem;background:#123C2C;color:#FFFDF7;padding:.65rem .75rem;border:1px solid #BDA46A;border-radius:9px;}
+.inv-first-pick.gold {background:#D5BB83;color:#123C2C;}
+.inv-first-pick small {font-size:.72rem;font-weight:600;letter-spacing:.045em;}
+.inv-first-pick strong {font:600 1.15rem Georgia,serif;overflow-wrap:anywhere;min-width:0;}
 .inv-draft-reveal {text-align:center;background:#123C2C;color:#FFFDF7;border:1px solid #BDA46A;border-radius:10px;padding:1rem .5rem;}
 .inv-draft-reveal small,.inv-draft-reveal span {display:block;color:#DEC58C;font-size:.8rem;}
 .inv-draft-reveal strong {display:block;font:600 2rem Georgia,serif;margin:.4rem 0;}
@@ -1763,39 +1782,34 @@ with simulator:
                     with st.container(key="draft_tile_"+key+("_selected" if selected else "_neutral")):
                         return st.button(f"**{label}**  \n{description}",width="stretch",key="draft_action_"+key)
                 if flow["first"] is None:
-                    section_heading("Who picks first?","Now that we have the captains, let’s decide who gets the first pick.")
+                    section_heading("Set the draft order","Tap a team to give its captain the first pick, or flip a coin.")
+                    st.caption("✓ Captains locked · 10 picks · Snake draft")
                     left,right=st.columns(2,gap="small")
-                    for col,idx in ((left,0),(right,1)):
+                    for col,idx,side,color in ((left,0,"A","green"),(right,1,"B","gold")):
                         name=selected_captains[idx]
-                        col.markdown(f'<div class="inv-captain-card {"gold" if idx else ""}"><span>CAPTAIN</span><strong>{escape(name)}</strong><small>{custom_handicaps[name]:g} HCP</small></div>',unsafe_allow_html=True)
-                    if flow["order_method"] is None:
-                        left,right=st.columns(2,gap="small")
-                        with left:
-                            if draft_tile("Flip a coin","Let chance decide who picks first.","coin"):
-                                flow["order_method"]="Coin flip"
-                                flow["first"]=random.choice(["A","B"])
-                                st.rerun()
-                        with right:
-                            if draft_tile("Choose a captain","Decide who gets first pick.","choose"):
+                        safe_team="".join("\\"+ch if ch in "\\`*_{}[]()#+-.!|~" else ch for ch in side_names[side])
+                        with col:
+                            if draft_tile(safe_team,f"Captain · {custom_handicaps[name]:g} HCP  \n**Pick first →**","first_"+side+"_"+color):
                                 flow["order_method"]="Choose captain"
+                                flow["first"]=side
+                                st.session_state["inv_scroll_top"]=True
                                 st.rerun()
-                    else:
-                        st.markdown("**Select the captain with first pick**")
-                        left,right=st.columns(2,gap="small")
-                        for col,side in ((left,"A"),(right,"B")):
-                            with col:
-                                if draft_tile(side_names[side],"Picks first in the snake draft.","first_"+side):
-                                    flow["first"]=side
-                                    st.rerun()
-                        if st.button("← Change first-pick method",width="stretch",key="draft_order_method_back"):
-                            flow["order_method"]=None
+                    with st.container(key="draft_coin_action"):
+                        if st.button("Flip a coin →",width="stretch",key="draft_action_coin"):
+                            flow["order_method"]="Coin flip"
+                            flow["first"]=random.choice(["A","B"])
+                            st.session_state["inv_scroll_top"]=True
                             st.rerun()
                     if st.button("← Back to captain selection",width="stretch",key="sim_draft_back"):
                         st.session_state["sim_entry"]="captains"
+                        st.session_state["inv_scroll_top"]=True
                         st.rerun()
                 elif flow["mode"] is None:
-                    section_heading("How should we draft?","The captains are set. Now decide who makes the ten picks.")
-                    st.caption(f"✓ {side_names[flow['first']]} picks first"+(" · Coin flip" if flow["order_method"]=="Coin flip" else ""))
+                    section_heading("How should we draft?","Simulate the ten picks or make them yourself.")
+                    first_side=flow["first"]
+                    first_color="gold" if first_side=="B" else "green"
+                    first_method=" · COIN FLIP" if flow["order_method"]=="Coin flip" else ""
+                    st.html(f'<div class="inv-first-pick {first_color}"><small>✓ FIRST PICK{first_method}</small><strong>{escape(side_names[first_side])}</strong></div>')
                     left,right=st.columns(2,gap="small")
                     with left:
                         if draft_tile("Simulate the draft","Let the captains make their picks.","auto"):
