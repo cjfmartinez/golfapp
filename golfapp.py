@@ -1193,37 +1193,60 @@ st.markdown("""
 [class*="st-key-draft_tile_first_"] button:focus-visible {outline:2px solid #80642F!important;outline-offset:2px;}
 .st-key-draft_coin_action button {background:#FFFDF7!important;color:#123C2C!important;border:1px solid #BDA46A!important;border-radius:9px!important;min-height:2.8rem;}
 .st-key-draft_coin_action button p {color:#123C2C;font-weight:600;}
-/* Coin toss uses the same green and gold as the two teams. */
+/* A solid, reeded gold commemorative coin; team colors stay in the legend. */
 .inv-coin-toss {box-sizing:border-box;text-align:center;background:#FFFDF7;border:1px solid #BDA46A;border-radius:10px;padding:.65rem .55rem .75rem;color:#123C2C;}
 .inv-coin-legend {display:grid;grid-template-columns:1fr 1fr;gap:.4rem;font-size:.7rem;line-height:1.3;}
 .inv-coin-legend > div {min-width:0;overflow-wrap:anywhere;padding:.2rem;}
 .inv-coin-legend strong {display:block;font-size:.77rem;color:#123C2C;}
 .inv-coin-dot {display:inline-block;width:.6rem;height:.6rem;border:1px solid #BDA46A;border-radius:50%;margin-right:.25rem;background:#123C2C;}
 .inv-coin-dot.gold {background:#D5BB83;}
-.inv-coin-stage {position:relative;display:grid;place-items:center;height:7.8rem;overflow:hidden;}
-.inv-coin-shadow {position:absolute;bottom:.45rem;width:3.6rem;height:.4rem;border-radius:50%;background:#123C2C38;filter:blur(2px);animation:inv-coin-shadow 1.85s ease-in-out both;}
-.inv-coin-lift {width:4.8rem;height:4.8rem;perspective:500px;animation:inv-coin-lift 1.85s ease-in-out both;}
+.inv-coin-stage {position:relative;display:grid;place-items:center;height:9.4rem;overflow:hidden;}
+.inv-coin-shadow {position:absolute;bottom:.45rem;width:4.3rem;height:.5rem;border-radius:50%;background:#57390850;filter:blur(3px);animation:inv-coin-shadow 1.85s ease-in-out both;}
+.inv-coin-lift {width:5.9rem;height:5.9rem;perspective:560px;animation:inv-coin-lift 1.85s ease-in-out both;}
 .inv-coin-spin {position:relative;width:100%;height:100%;transform-style:preserve-3d;-webkit-transform-style:preserve-3d;animation:inv-coin-spin 1.85s cubic-bezier(.25,.5,.35,1) both;}
-.inv-coin-face {position:absolute;inset:0;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:.12rem;border-radius:50%;border:.27rem solid #BDA46A;box-shadow:inset 0 0 0 1px #FFFDF780,inset 0 0 0 .23rem #80642F34,0 .1rem .18rem #123C2C40;backface-visibility:hidden;-webkit-backface-visibility:hidden;}
-.inv-coin-face.green {background:#123C2C;color:#DEC58C;transform:rotateX(0deg) translateZ(1px);}
-.inv-coin-face.gold {background:#D5BB83;color:#123C2C;transform:rotateX(180deg) translateZ(1px);}
-.inv-coin-face strong {font:600 1.75rem/1 Georgia,serif;letter-spacing:.07em;}
-.inv-coin-face small {font:600 .55rem/1.1 sans-serif;letter-spacing:.12em;}
+/* 64 physical edge facets make the coin visibly thick even between face-on views. */
+.inv-coin-edge {position:absolute;top:50%;left:50%;width:.31rem;height:.46rem;margin-left:-.155rem;margin-top:-.23rem;transform:rotateZ(var(--facet-angle)) translateY(-2.94rem) rotateX(90deg);background:linear-gradient(0deg,#754308 0%,#C18A27 12%,#F5D16C 38%,#AE7418 82%,#6C4009 100%);border-left:1px solid #71430B;box-sizing:border-box;backface-visibility:hidden;-webkit-backface-visibility:hidden;}
+.inv-coin-face {position:absolute;inset:0;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:.16rem;border-radius:50%;overflow:hidden;border:.16rem solid #DDAA43;color:#875817;
+ background:radial-gradient(ellipse at 27% 17%,#FFF8CF 0%,#FFE894A6 17%,transparent 44%),conic-gradient(from 25deg,#B77D18,#EEC35D 14%,#FFF4BE 23%,#C58B24 35%,#F4D47C 51%,#9C6311 65%,#E8B946 80%,#FFF1AF 93%,#B77D18);
+ box-shadow:inset 0 0 0 1px #FFF3AF,inset 0 0 0 .25rem #A96E1860,inset 0 .2rem .4rem #FFEFAB,inset 0 -.3rem .6rem #79490882;
+ backface-visibility:hidden;-webkit-backface-visibility:hidden;}
+.inv-coin-face::before {content:"";position:absolute;inset:.38rem;border:2px dotted #A26D1C;border-radius:50%;box-shadow:0 0 0 1px #FCE3A0,inset 0 0 0 1px #E4BD64;pointer-events:none;}
+.inv-coin-face::after {content:"";position:absolute;inset:0;border-radius:50%;background:linear-gradient(115deg,transparent 22%,#FFFDE88A 42%,#FFF7D344 49%,transparent 64%);background-size:230% 100%;animation:inv-coin-glint 1.85s ease-out both;pointer-events:none;}
+.inv-coin-face.heads {transform:translateZ(.23rem);}
+.inv-coin-face.tails {transform:rotateX(180deg) translateZ(.23rem);}
+.inv-coin-face strong,.inv-coin-face small {position:relative;z-index:1;text-shadow:0 1px 0 #FFF1AA,0 -1px 0 #805011;}
+.inv-coin-face strong {font:600 2.05rem/1 Georgia,serif;letter-spacing:.025em;color:#A16C1B;}
+.inv-coin-face.tails strong {font-size:1.4rem;}
+.inv-coin-face small {font:700 .59rem/1.1 sans-serif;letter-spacing:.12em;color:#885411;}
 .inv-coin-result {font:600 1rem/1.3 Georgia,serif;overflow-wrap:anywhere;animation:inv-coin-reveal .25s ease 1.85s both;}
 .inv-coin-result small {display:block;font:600 .68rem/1.4 sans-serif;letter-spacing:.05em;color:#80642F;margin-bottom:.2rem;}
 .inv-coin-result strong {display:block;color:#123C2C;}
 @keyframes inv-coin-lift {0%,100%{transform:translateY(.55rem);}36%{transform:translateY(-1.25rem);}70%{transform:translateY(-.5rem);}86%{transform:translateY(.7rem);}93%{transform:translateY(.3rem);}}
 @keyframes inv-coin-shadow {0%,100%{transform:scale(1);opacity:.75;}36%{transform:scale(.62);opacity:.3;}70%{transform:scale(.8);opacity:.5;}}
-@keyframes inv-coin-spin {from{transform:rotateX(0deg) rotateZ(-12deg);}to{transform:rotateX(var(--coin-stop)) rotateZ(0deg);}}
+@keyframes inv-coin-spin {from{transform:rotateX(0deg) rotateY(-12deg) rotateZ(-12deg);}to{transform:rotateX(var(--coin-stop)) rotateY(15deg) rotateZ(-5deg);}}
+@keyframes inv-coin-glint {0%{background-position:100% 50%;opacity:.5;}55%{opacity:.9;}100%{background-position:0 50%;opacity:.6;}}
 @keyframes inv-coin-reveal {from{opacity:0;visibility:hidden;transform:translateY(3px);}to{opacity:1;visibility:visible;transform:translateY(0);}}
 @media(prefers-reduced-motion:reduce) {
- .inv-coin-lift,.inv-coin-shadow,.inv-coin-result {animation:none!important;}
- .inv-coin-spin {animation:none!important;transform:rotateX(var(--coin-stop));}
+ .inv-coin-lift,.inv-coin-shadow,.inv-coin-result,.inv-coin-face::after {animation:none!important;}
+ .inv-coin-spin {animation:none!important;transform:rotateX(var(--coin-stop)) rotateY(15deg) rotateZ(-5deg);}
 }
 .inv-first-pick {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.25rem .7rem;background:#123C2C;color:#FFFDF7;padding:.65rem .75rem;border:1px solid #BDA46A;border-radius:9px;}
 .inv-first-pick.gold {background:#D5BB83;color:#123C2C;}
 .inv-first-pick small {font-size:.72rem;font-weight:600;letter-spacing:.045em;}
 .inv-first-pick strong {font:600 1.15rem Georgia,serif;overflow-wrap:anywhere;min-width:0;}
+.inv-draft-order-summary {background:#FFFDF7;border:1px solid #CBBE9F;border-radius:10px;padding:.65rem .55rem;text-align:center;color:#123C2C;}
+.inv-draft-order-summary > strong {display:block;font-size:.8rem;font-weight:700;margin:0 0 .55rem;}
+.inv-draft-order-teams {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;}
+.inv-draft-order-team {min-width:0;background:#123C2C;color:#FFFDF7;border:1px solid #BDA46A;border-radius:7px;padding:.75rem .25rem;font-size:.72rem;line-height:1.25;text-align:center;}
+.inv-draft-order-team.gold {background:#D5BB83;color:#123C2C;}
+.inv-draft-order-team strong {display:block;font:600 clamp(1rem,4vw,1.4rem)/1.15 Georgia,serif;overflow-wrap:anywhere;margin:.28rem 0;}
+.inv-draft-order-team small {display:block;font-size:.7rem;}
+.inv-draft-order-summary > small {display:block;text-align:center;margin:.65rem 0 .05rem;color:#354C3D;font-size:.73rem;line-height:1.3;}
+.st-key-draft_method_options [class*="st-key-draft_tile_"] button {background:#FFFDF7!important;color:#123C2C!important;border:1px solid #BDA46A!important;border-radius:9px!important;text-align:left;min-height:6rem;justify-content:flex-start;padding:.7rem .8rem;}
+.st-key-draft_method_options [class*="st-key-draft_tile_"] button [data-testid="stMarkdownContainer"] {width:100%;text-align:left;}
+.st-key-draft_method_options [class*="st-key-draft_tile_"] button p {font-size:.83rem;line-height:1.35;text-align:left;color:#354C3D;margin:0;}
+.st-key-draft_method_options [class*="st-key-draft_tile_"] button strong:first-of-type {display:inline-block;font-size:1.04rem;color:#123C2C;margin:0 0 .25rem;}
+.st-key-draft_method_options [class*="st-key-draft_tile_"] button strong:last-of-type {display:inline-block;color:#123C2C;font-size:.8rem;margin:.45rem 0 0;}
 .inv-draft-reveal {text-align:center;background:#123C2C;color:#FFFDF7;border:1px solid #BDA46A;border-radius:10px;padding:1rem .5rem;}
 .inv-draft-reveal small,.inv-draft-reveal span {display:block;color:#DEC58C;font-size:.8rem;}
 .inv-draft-reveal strong {display:block;font:600 2rem Georgia,serif;margin:.4rem 0;}
@@ -1353,17 +1376,31 @@ COIN_TOSS_SECONDS = 3.6
 def coin_toss_markup(winner, side_names):
     """Render a two-sided coin whose final face agrees with the stored result."""
     winning_face="Heads" if winner=="A" else "Tails"
-    end_angle=1440 if winner=="A" else 1620
+    end_angle=1450 if winner=="A" else 1630
+    rim="".join(f'<span class="inv-coin-edge" style="--facet-angle:{i*360/64:g}deg"></span>' for i in range(64))
     return (f'<div class="inv-coin-toss" style="--coin-stop:{end_angle}deg">'
             f'<div class="inv-coin-legend"><div><span class="inv-coin-dot"></span>Heads<strong>{escape(side_names["A"])}</strong></div>'
             f'<div><span class="inv-coin-dot gold"></span>Tails<strong>{escape(side_names["B"])}</strong></div></div>'
             '<div class="inv-coin-stage" aria-hidden="true"><span class="inv-coin-shadow"></span>'
             '<div class="inv-coin-lift"><div class="inv-coin-spin">'
-            '<div class="inv-coin-face green"><strong>II</strong><small>HEADS</small></div>'
-            '<div class="inv-coin-face gold"><strong>II</strong><small>TAILS</small></div>'
+            +rim+
+            '<div class="inv-coin-face heads"><strong>II</strong><small>HEADS</small></div>'
+            '<div class="inv-coin-face tails"><strong>2027</strong><small>TAILS</small></div>'
             '</div></div></div>'
             f'<div class="inv-coin-result" role="status"><small>{winning_face.upper()} · FIRST PICK</small>'
             f'<strong>{escape(side_names[winner])} wins the toss</strong></div></div>')
+
+
+def draft_order_summary_markup(first, side_names, method):
+    method_label="Coin toss" if method=="Coin flip" else "Manual selection"
+    teams=[]
+    for side,color in (("A","green"),("B","gold")):
+        pick_label="PICKS FIRST" if side==first else "PICKS 2ND &amp; 3RD"
+        teams.append(f'<div class="inv-draft-order-team {color}"><small>{pick_label}</small>'
+                     f'<strong>{escape(side_names[side])}</strong><small>Captain + 5 spots to fill</small></div>')
+    return (f'<div class="inv-draft-order-summary"><strong>✓ Draft order confirmed · {method_label}</strong>'
+            f'<div class="inv-draft-order-teams">{"".join(teams)}</div>'
+            '<small>Snake draft · One opening pick, alternating pairs, one final pick.</small></div>')
 
 
 def start_coin_toss(flow):
@@ -1878,22 +1915,21 @@ with simulator:
                                 st.rerun()
                         advance_coin_toss()
                 elif flow["mode"] is None:
-                    section_heading("How should we draft?","Simulate the ten picks or make them yourself.")
-                    first_side=flow["first"]
-                    first_color="gold" if first_side=="B" else "green"
-                    first_method=" · COIN FLIP" if flow["order_method"]=="Coin flip" else ""
-                    st.html(f'<div class="inv-first-pick {first_color}"><small>✓ FIRST PICK{first_method}</small><strong>{escape(side_names[first_side])}</strong></div>')
-                    left,right=st.columns(2,gap="small")
-                    with left:
-                        if draft_tile("Simulate the draft","Let the captains make their picks.","auto"):
+                    section_heading("Build the teams","The captains and first pick are set. Draft the remaining 10 golfers to complete both rosters.")
+                    st.html(draft_order_summary_markup(flow["first"],side_names,flow["order_method"]))
+                    st.markdown("#### Choose how to draft")
+                    with st.container(key="draft_method_options",gap="small"):
+                        if draft_tile("Simulate the draft","The model makes all ten picks for both teams.  \n**Set up simulation →**","auto"):
                             flow["mode"]="Simulate snake draft"
+                            st.session_state["inv_scroll_top"]=True
                             st.rerun()
-                    with right:
-                        if draft_tile("Draft manually","You make each captain's picks.","manual"):
+                        if draft_tile("Draft manually","You make all ten picks, taking turns for both captains.  \n**Start manual draft →**","manual"):
                             flow["mode"]="Make the picks yourself"
+                            st.session_state["inv_scroll_top"]=True
                             st.rerun()
-                    if st.button("← Change who picks first",width="stretch",key="draft_mode_back"):
+                    if st.button("← Back to draft order",width="stretch",key="draft_mode_back"):
                         flow.update({"first":None,"order_method":None,"picks":[]})
+                        st.session_state["inv_scroll_top"]=True
                         st.rerun()
                 else:
                     draft_first=flow["first"]
@@ -1970,7 +2006,7 @@ with simulator:
                         draft_reveal()
 
                     elif mode=="Simulate snake draft" and not picks:
-                        section_heading("Ready to draft?","Watch the captains build their teams, or skip straight to the results.")
+                        section_heading("Set up the simulated draft","Choose how to view the model’s ten picks. Both options use the same draft logic.")
                         st.caption(f"✓ {side_names[draft_first]} picks first · Simulated snake draft")
                         with st.expander("Optional · Captain strategies"):
                             left,right=st.columns(2,gap="small")
