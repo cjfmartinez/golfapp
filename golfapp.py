@@ -1193,6 +1193,33 @@ st.markdown("""
 [class*="st-key-draft_tile_first_"] button:focus-visible {outline:2px solid #80642F!important;outline-offset:2px;}
 .st-key-draft_coin_action button {background:#FFFDF7!important;color:#123C2C!important;border:1px solid #BDA46A!important;border-radius:9px!important;min-height:2.8rem;}
 .st-key-draft_coin_action button p {color:#123C2C;font-weight:600;}
+/* Coin toss uses the same green and gold as the two teams. */
+.inv-coin-toss {box-sizing:border-box;text-align:center;background:#FFFDF7;border:1px solid #BDA46A;border-radius:10px;padding:.65rem .55rem .75rem;color:#123C2C;}
+.inv-coin-legend {display:grid;grid-template-columns:1fr 1fr;gap:.4rem;font-size:.7rem;line-height:1.3;}
+.inv-coin-legend > div {min-width:0;overflow-wrap:anywhere;padding:.2rem;}
+.inv-coin-legend strong {display:block;font-size:.77rem;color:#123C2C;}
+.inv-coin-dot {display:inline-block;width:.6rem;height:.6rem;border:1px solid #BDA46A;border-radius:50%;margin-right:.25rem;background:#123C2C;}
+.inv-coin-dot.gold {background:#D5BB83;}
+.inv-coin-stage {position:relative;display:grid;place-items:center;height:7.8rem;overflow:hidden;}
+.inv-coin-shadow {position:absolute;bottom:.45rem;width:3.6rem;height:.4rem;border-radius:50%;background:#123C2C38;filter:blur(2px);animation:inv-coin-shadow 1.85s ease-in-out both;}
+.inv-coin-lift {width:4.8rem;height:4.8rem;perspective:500px;animation:inv-coin-lift 1.85s ease-in-out both;}
+.inv-coin-spin {position:relative;width:100%;height:100%;transform-style:preserve-3d;-webkit-transform-style:preserve-3d;animation:inv-coin-spin 1.85s cubic-bezier(.25,.5,.35,1) both;}
+.inv-coin-face {position:absolute;inset:0;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:.12rem;border-radius:50%;border:.27rem solid #BDA46A;box-shadow:inset 0 0 0 1px #FFFDF780,inset 0 0 0 .23rem #80642F34,0 .1rem .18rem #123C2C40;backface-visibility:hidden;-webkit-backface-visibility:hidden;}
+.inv-coin-face.green {background:#123C2C;color:#DEC58C;transform:rotateX(0deg) translateZ(1px);}
+.inv-coin-face.gold {background:#D5BB83;color:#123C2C;transform:rotateX(180deg) translateZ(1px);}
+.inv-coin-face strong {font:600 1.75rem/1 Georgia,serif;letter-spacing:.07em;}
+.inv-coin-face small {font:600 .55rem/1.1 sans-serif;letter-spacing:.12em;}
+.inv-coin-result {font:600 1rem/1.3 Georgia,serif;overflow-wrap:anywhere;animation:inv-coin-reveal .25s ease 1.85s both;}
+.inv-coin-result small {display:block;font:600 .68rem/1.4 sans-serif;letter-spacing:.05em;color:#80642F;margin-bottom:.2rem;}
+.inv-coin-result strong {display:block;color:#123C2C;}
+@keyframes inv-coin-lift {0%,100%{transform:translateY(.55rem);}36%{transform:translateY(-1.25rem);}70%{transform:translateY(-.5rem);}86%{transform:translateY(.7rem);}93%{transform:translateY(.3rem);}}
+@keyframes inv-coin-shadow {0%,100%{transform:scale(1);opacity:.75;}36%{transform:scale(.62);opacity:.3;}70%{transform:scale(.8);opacity:.5;}}
+@keyframes inv-coin-spin {from{transform:rotateX(0deg) rotateZ(-12deg);}to{transform:rotateX(var(--coin-stop)) rotateZ(0deg);}}
+@keyframes inv-coin-reveal {from{opacity:0;visibility:hidden;transform:translateY(3px);}to{opacity:1;visibility:visible;transform:translateY(0);}}
+@media(prefers-reduced-motion:reduce) {
+ .inv-coin-lift,.inv-coin-shadow,.inv-coin-result {animation:none!important;}
+ .inv-coin-spin {animation:none!important;transform:rotateX(var(--coin-stop));}
+}
 .inv-first-pick {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.25rem .7rem;background:#123C2C;color:#FFFDF7;padding:.65rem .75rem;border:1px solid #BDA46A;border-radius:9px;}
 .inv-first-pick.gold {background:#D5BB83;color:#123C2C;}
 .inv-first-pick small {font-size:.72rem;font-weight:600;letter-spacing:.045em;}
@@ -1318,6 +1345,40 @@ def simulate_captain_election(names, handicaps, field_signature):
     captains,votes=vote_for_captains(assign_voter_modes(names),handicaps)
     return {"field":field_signature,"captains":captains,"elected_captains":list(captains),
             "votes":votes,"first":random.choice(["A","B"])}
+
+
+COIN_TOSS_SECONDS = 3.6
+
+
+def coin_toss_markup(winner, side_names):
+    """Render a two-sided coin whose final face agrees with the stored result."""
+    winning_face="Heads" if winner=="A" else "Tails"
+    end_angle=1440 if winner=="A" else 1620
+    return (f'<div class="inv-coin-toss" style="--coin-stop:{end_angle}deg">'
+            f'<div class="inv-coin-legend"><div><span class="inv-coin-dot"></span>Heads<strong>{escape(side_names["A"])}</strong></div>'
+            f'<div><span class="inv-coin-dot gold"></span>Tails<strong>{escape(side_names["B"])}</strong></div></div>'
+            '<div class="inv-coin-stage" aria-hidden="true"><span class="inv-coin-shadow"></span>'
+            '<div class="inv-coin-lift"><div class="inv-coin-spin">'
+            '<div class="inv-coin-face green"><strong>II</strong><small>HEADS</small></div>'
+            '<div class="inv-coin-face gold"><strong>II</strong><small>TAILS</small></div>'
+            '</div></div></div>'
+            f'<div class="inv-coin-result" role="status"><small>{winning_face.upper()} · FIRST PICK</small>'
+            f'<strong>{escape(side_names[winner])} wins the toss</strong></div></div>')
+
+
+def start_coin_toss(flow):
+    # Choose the outcome once; automatic refreshes cannot change it.
+    if flow["first"] is None and not flow.get("coin_toss"):
+        flow["coin_toss"]={"winner":random.choice(["A","B"]),"deadline":None}
+
+
+def finish_coin_toss(flow, now):
+    toss=flow.get("coin_toss")
+    if not toss or toss["deadline"] is None or now<toss["deadline"]:
+        return False
+    flow.update({"first":toss["winner"],"order_method":"Coin flip"})
+    flow.pop("coin_toss",None)
+    return True
 
 
 def render_captain_picker(setup, names, handicaps):
@@ -1778,10 +1839,11 @@ with simulator:
             side_names={"A":name_a,"B":name_b}
             flow=captain_setup.setdefault("draft_flow",{"order_method":None,"first":None,"mode":None,"picks":[],"profiles":["Balanced","Balanced"]})
             with st.container(key="draft_workspace",gap="small"):
-                def draft_tile(label,description,key,selected=False):
+                def draft_tile(label,description,key,selected=False,disabled=False):
                     with st.container(key="draft_tile_"+key+("_selected" if selected else "_neutral")):
-                        return st.button(f"**{label}**  \n{description}",width="stretch",key="draft_action_"+key)
+                        return st.button(f"**{label}**  \n{description}",width="stretch",key="draft_action_"+key,disabled=disabled)
                 if flow["first"] is None:
+                    coin_pending=bool(flow.get("coin_toss"))
                     section_heading("Set the draft order","Tap a team to give its captain the first pick, or flip a coin.")
                     st.caption("✓ Captains locked · 10 picks · Snake draft")
                     left,right=st.columns(2,gap="small")
@@ -1789,21 +1851,32 @@ with simulator:
                         name=selected_captains[idx]
                         safe_team="".join("\\"+ch if ch in "\\`*_{}[]()#+-.!|~" else ch for ch in side_names[side])
                         with col:
-                            if draft_tile(safe_team,f"Captain · {custom_handicaps[name]:g} HCP  \n**Pick first →**","first_"+side+"_"+color):
+                            if draft_tile(safe_team,f"Captain · {custom_handicaps[name]:g} HCP  \n**Pick first →**","first_"+side+"_"+color,disabled=coin_pending):
                                 flow["order_method"]="Choose captain"
                                 flow["first"]=side
                                 st.session_state["inv_scroll_top"]=True
                                 st.rerun()
                     with st.container(key="draft_coin_action"):
-                        if st.button("Flip a coin →",width="stretch",key="draft_action_coin"):
-                            flow["order_method"]="Coin flip"
-                            flow["first"]=random.choice(["A","B"])
-                            st.session_state["inv_scroll_top"]=True
+                        if st.button("Coin toss in progress…" if coin_pending else "Flip a coin →",width="stretch",key="draft_action_coin",disabled=coin_pending):
+                            start_coin_toss(flow)
                             st.rerun()
-                    if st.button("← Back to captain selection",width="stretch",key="sim_draft_back"):
+                    if st.button("← Back to captain selection",width="stretch",key="sim_draft_back",disabled=coin_pending):
                         st.session_state["sim_entry"]="captains"
                         st.session_state["inv_scroll_top"]=True
                         st.rerun()
+                    if coin_pending:
+                        toss=flow["coin_toss"]
+                        # Keep the animation outside the timer fragment so it is not restarted on each tick.
+                        st.html(coin_toss_markup(toss["winner"],side_names))
+                        if toss["deadline"] is None:
+                            toss["deadline"]=time.monotonic()+COIN_TOSS_SECONDS
+
+                        @st.fragment(run_every=.2)
+                        def advance_coin_toss():
+                            if finish_coin_toss(flow,time.monotonic()):
+                                st.session_state["inv_scroll_top"]=True
+                                st.rerun()
+                        advance_coin_toss()
                 elif flow["mode"] is None:
                     section_heading("How should we draft?","Simulate the ten picks or make them yourself.")
                     first_side=flow["first"]
