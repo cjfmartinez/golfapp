@@ -1066,20 +1066,28 @@ st.markdown("""
 .inv-masthead .inv-location {color:#354C3D;}
 .inv-masthead .inv-tagline {color:#354C3D;}
 .inv-masthead .inv-rules-heading {width:100%;text-align:center;border-top:1px solid #CBBE9F;margin:.8rem 0 0;padding:.55rem 0 0;letter-spacing:.11em;color:#6D644F;font-size:.72rem;}
-.inv-summary {background:#EEE9DE;border:1px solid #D9CEB7;border-radius:8px;padding:.55rem .55rem .45rem;color:#354C3D;}
-.inv-summary .inv-meta {font-size:.74rem;}
-.inv-summary .inv-key div,.inv-summary .inv-key div:last-child {background:transparent;border-radius:0;}
-.inv-summary .inv-key div + div {border-left:1px solid #D2C8B4;}
-.inv-summary .inv-key strong {font-size:clamp(.9rem,3.7vw,1.2rem);color:#354C3D;}
-.inv-summary .inv-key .inv-round-points {color:#6D644F;font-size:.8rem;}
-.inv-summary .inv-hole {color:#6D644F;}
-.inv-summary .inv-hole strong {color:#354C3D;}
-.inv-start-title {margin:0 0 .45rem;}
+/* Home scorecard: rich clubhouse green, warm gold and more breathing room. */
+.inv-summary {box-sizing:border-box;background:#123C2C;border:1px solid #BDA46A;border-radius:10px;padding:1.05rem .75rem 1rem;color:#F7F3E9;margin:0 0 .3rem;}
+.inv-summary .inv-meta {font-size:.83rem;line-height:1.4;color:#F7F3E9;margin:0 0 .7rem;}
+.inv-summary .inv-key {gap:0;}
+.inv-summary .inv-key div,.inv-summary .inv-key div:last-child {background:transparent;border-radius:0;padding:.65rem .15rem;}
+.inv-summary .inv-key div + div {border-left:1px solid #557565;}
+.inv-summary .inv-key span {font-size:.72rem;color:#DCE8DC;}
+.inv-summary .inv-key strong {font-size:clamp(.94rem,3.7vw,1.25rem);color:#FFFDF7;margin:.35rem 0;}
+.inv-summary .inv-key .inv-round-points {color:#DEC58C;font-size:.95rem;font-weight:600;}
+.inv-summary .inv-hole {color:#DCE8DC;font-size:.8rem;line-height:1.35;margin:.55rem 0 0;}
+.inv-summary .inv-hole strong {color:#FFFDF7;}
+.inv-summary .inv-total {border-top:1px solid #557565;padding:.65rem 0 0;margin:.65rem 0 0;font-size:1rem;}
+.inv-summary .inv-total strong {color:#DEC58C;}
+.inv-start-title {margin:0 0 .65rem;padding-top:.85rem;}
 @media(max-width:600px) {
  .inv-header.inv-masthead {padding:.35rem .25rem .35rem;}
  .inv-masthead .inv-rules-heading {margin:.6rem 0 0;padding:.45rem 0 0;}
+ .inv-summary {padding:1rem .65rem .95rem;}
+ .inv-summary .inv-key strong {font-size:clamp(.9rem,3.7vw,1.15rem);}
+ .inv-start-title {padding-top:1rem;}
 }
-.inv-summary .inv-rules-heading {text-align:center;color:#6D644F;font-size:.72rem;letter-spacing:.11em;font-weight:700;margin:.1rem 0 .55rem;padding:.15rem 0 .45rem;border-bottom:1px solid #D2C8B4;}
+.inv-summary .inv-rules-heading {text-align:center;color:#DEC58C;font-size:.79rem;letter-spacing:.1em;font-weight:700;margin:.05rem 0 .75rem;padding:.2rem 0 .65rem;border-bottom:1px solid #557565;}
 /* Compact roster workspace: preserve toolbar clearance and touch targets. */
 .inv-player-heading {display:flex;flex-direction:column;gap:.25rem;box-sizing:border-box;padding:.5rem .7rem;margin:0;}
 .inv-player-heading strong {font-size:1rem;line-height:1.3;}
@@ -1431,7 +1439,7 @@ if not player_workspace and not st.session_state.get("baseline_scenario"):
 <div><span>ROUND 2</span><strong>Alt shot</strong><span class="inv-round-points">27 pts</span></div>
 <div><span>ROUND 3</span><strong>Singles</strong><span class="inv-round-points">54 pts</span></div>
 </div>
-<div class="inv-hole"><strong>108 points total · 54.5 to win</strong></div>
+<div class="inv-hole inv-total"><strong>108 points total · 54.5 to win</strong></div>
 <div class="inv-hole">Hole won = 1 pt · Hole tied = ½ pt each</div>
 </div>
 """, unsafe_allow_html=True)
