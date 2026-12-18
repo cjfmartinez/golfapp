@@ -1170,10 +1170,20 @@ st.markdown("""
  .st-key-singles_picker [data-testid="stHorizontalBlock"] {flex-wrap:nowrap!important;gap:.4rem!important;}
  .st-key-singles_picker [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {flex:1 1 0!important;min-width:0!important;width:0!important;}
 }
-[class*="st-key-election_method_"] button {background:#E6EBDD!important;color:#123C2C!important;border:1px solid #B8C4B3!important;border-radius:9px;min-height:5.5rem;width:100%;}
-[class*="st-key-election_method_"] button p {color:#123C2C;}
-[class*="st-key-election_method_"][class*="_selected"] button {background:#123C2C!important;border-color:#BDA46A!important;color:#FFFDF7!important;}
-[class*="st-key-election_method_"][class*="_selected"] button p {color:#FFFDF7;}
+/* The election entry is the first tournament decision, not a form to confirm. */
+.inv-election-entry {background:#123C2C;color:#FFFDF7;border:1px solid #BDA46A;border-radius:12px;padding:1.35rem 1rem 1.05rem;margin:0 0 .35rem;}
+.inv-election-entry h2 {font:600 clamp(1.65rem,6.5vw,2.25rem)/1.12 Georgia,serif;color:#FFFDF7!important;margin:0 0 .6rem;padding:0;}
+.inv-election-entry p {color:#F1F2E9;font-size:1rem;line-height:1.5;margin:0;padding:0;}
+.inv-election-entry small {display:block;border-top:1px solid #557565;margin:.95rem 0 0;padding:.7rem 0 0;color:#E4D3A8;font-size:.78rem;line-height:1.35;}
+.st-key-election_entry_options [class*="st-key-election_method_"] button {display:flex!important;align-items:center!important;justify-content:flex-start!important;background:#FFFDF7!important;color:#123C2C!important;border:1px solid #BDA46A!important;border-radius:11px!important;min-height:8rem;height:auto!important;width:100%;padding:1rem .95rem!important;text-align:left!important;}
+.st-key-election_entry_options [class*="st-key-election_method_"] button [data-testid="stMarkdownContainer"] {width:100%;text-align:left;}
+.st-key-election_entry_options [class*="st-key-election_method_"] button p {color:#354C3D!important;margin:0!important;text-align:left;font-size:.92rem;line-height:1.45;overflow-wrap:anywhere;}
+.st-key-election_entry_options [class*="st-key-election_method_"] button strong:first-of-type {display:inline-block;color:#123C2C!important;font:600 1.35rem/1.2 Georgia,serif;margin:0 0 .4rem;}
+.st-key-election_entry_options [class*="st-key-election_method_"] button strong:last-of-type {display:block;box-sizing:border-box;width:100%;margin:.85rem 0 0;padding:.65rem .45rem;border-radius:7px;font:600 .95rem/1.3 sans-serif;text-align:center;}
+.st-key-election_entry_options .st-key-election_method_simulate button strong:last-of-type {background:#123C2C;color:#FFFDF7!important;border:1px solid #123C2C;}
+.st-key-election_entry_options .st-key-election_method_manual button strong:last-of-type {background:#F7F3E9;color:#123C2C!important;border:1px solid #BDA46A;}
+.st-key-election_entry_options [class*="st-key-election_method_"] button:hover {border-color:#80642F!important;box-shadow:0 1px 4px #123C2C14;}
+.st-key-election_entry_options [class*="st-key-election_method_"] button:focus-visible {outline:2px solid #80642F!important;outline-offset:2px;}
 [class*="st-key-draft_tile_"] button {background:#E6EBDD!important;color:#123C2C!important;border:1px solid #B8C4B3!important;border-radius:9px;min-height:5.2rem;padding:.5rem .25rem;width:100%;}
 [class*="st-key-draft_tile_"] button p {color:#123C2C;font-size:.85rem;line-height:1.35;}
 [class*="st-key-draft_tile_"][class*="_selected"] button {background:#123C2C!important;border-color:#BDA46A!important;color:#FFFDF7!important;}
@@ -2074,30 +2084,32 @@ with simulator:
             st.rerun()
         if entry=="captains":
             with st.container(key="captain_workspace",gap="small"):
-                section_heading("Choose captains","Elect two captains before drafting the teams.")
-                st.caption("12 golfers ready · "+("Player ratings locked in" if st.session_state.get("sim_players_locked") else "Using current player ratings"))
                 manual=st.session_state.get("sim_captain_manual",False)
+                readiness="12 golfers ready · "+("Player ratings locked in" if st.session_state.get("sim_players_locked") else "Using current player ratings")
+                if manual or captain_setup:
+                    section_heading("Choose captains","Elect two captains before drafting the teams.")
+                    st.caption(readiness)
                 if not manual and not captain_setup:
-                    method=st.session_state.get("sim_election_method")
-                    left,right=st.columns(2,gap="small")
-                    for col,value,title,description in (
-                        (left,"simulate","Simulate election","Let the model cast 12 ballots."),
-                        (right,"manual","Choose captains","Select two golfers yourself.")
-                    ):
-                        with col:
-                            with st.container(key="election_method_"+value+("_selected" if method==value else "_neutral")):
-                                if st.button(f"**{title}**  \n{description}",width="stretch",key="election_choose_"+value):
+                    st.html('<div class="inv-election-entry"><h2>Who will lead the teams?</h2>'
+                            '<p>Choose two captains, then draft the remaining ten golfers into two teams of six.</p>'
+                            f'<small>{escape(readiness)}</small></div>')
+                    with st.container(key="election_entry_options",gap="small"):
+                        for value,title,description,action in (
+                            ("simulate","Simulate the election","Simulate all 12 golfers casting two votes each. Review the winners and change either captain before the draft.","Run election →"),
+                            ("manual","Pick captains yourself","Choose any two golfers to lead the teams, then lock in your picks.","Choose two golfers →")
+                        ):
+                            with st.container(key="election_method_"+value):
+                                if st.button(f"**{title}**  \n{description}  \n**{action}**",width="stretch",key="election_choose_"+value):
                                     st.session_state["sim_election_method"]=value
+                                    st.session_state.pop("sim_draft_preview",None)
+                                    if value=="simulate":
+                                        st.session_state["sim_captain_setup"]=simulate_captain_election(names,custom_handicaps,field_signature)
+                                        st.session_state["sim_captain_manual"]=False
+                                    else:
+                                        st.session_state["sim_captain_manual"]=True
+                                        st.session_state["sim_captain_choices"]={"field":field_signature,"names":[]}
+                                    st.session_state["inv_scroll_top"]=True
                                     st.rerun()
-                    if st.button("Confirm election method →",type="primary",width="stretch",disabled=method not in ("simulate","manual"),key="election_confirm"):
-                        st.session_state.pop("sim_draft_preview",None)
-                        if method=="simulate":
-                            st.session_state["sim_captain_setup"]=simulate_captain_election(names,custom_handicaps,field_signature)
-                            st.session_state["sim_captain_manual"]=False
-                        else:
-                            st.session_state["sim_captain_manual"]=True
-                            st.session_state["sim_captain_choices"]={"field":field_signature,"names":[]}
-                        st.rerun()
                 elif manual:
                     selection=st.session_state.get("sim_captain_choices")
                     if not selection or selection["field"]!=field_signature:
