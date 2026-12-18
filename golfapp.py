@@ -1247,6 +1247,25 @@ st.markdown("""
 .st-key-draft_method_options [class*="st-key-draft_tile_"] button p {font-size:.83rem;line-height:1.35;text-align:left;color:#354C3D;margin:0;}
 .st-key-draft_method_options [class*="st-key-draft_tile_"] button strong:first-of-type {display:inline-block;font-size:1.04rem;color:#123C2C;margin:0 0 .25rem;}
 .st-key-draft_method_options [class*="st-key-draft_tile_"] button strong:last-of-type {display:inline-block;color:#123C2C;font-size:.8rem;margin:.45rem 0 0;}
+/* Simulated draft setup: a status masthead, followed by unmistakable action rows. */
+.inv-draft-setup-header {background:#123C2C;color:#FFFDF7;border:1px solid #BDA46A;border-radius:10px;padding:1rem .85rem 1.05rem;}
+.inv-draft-setup-header h2 {font:600 clamp(1.5rem,5.5vw,2rem)/1.15 Georgia,serif;color:#FFFDF7!important;margin:0 0 .4rem;padding:0;}
+.inv-draft-setup-header p {font-size:.84rem;line-height:1.4;color:#DCE8DC;margin:0;padding:0;}
+.inv-draft-setup-header .inv-draft-setup-first {display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.25rem .6rem;border-top:1px solid #557565;margin:.8rem 0 0;padding:.65rem 0 0;}
+.inv-draft-setup-first span {font-size:.76rem;color:#DEC58C;font-weight:600;}
+.inv-draft-setup-first strong {font:600 1.15rem/1.25 Georgia,serif;color:#FFFDF7;min-width:0;overflow-wrap:anywhere;}
+.inv-draft-view-head {margin:.65rem 0 0;color:#123C2C;}
+.inv-draft-view-head strong {display:block;font:600 1.25rem/1.2 Georgia,serif;margin:0 0 .22rem;}
+.inv-draft-view-head span {display:block;color:#53695B;font-size:.79rem;line-height:1.35;}
+.st-key-draft_view_options [class*="st-key-draft_tile_"] button {background:#FFFDF7!important;color:#123C2C!important;border:1px solid #BDA46A!important;border-radius:10px!important;text-align:left;min-height:6.5rem;justify-content:flex-start;padding:.8rem .85rem;}
+.st-key-draft_view_options [class*="st-key-draft_tile_"] button [data-testid="stMarkdownContainer"] {width:100%;text-align:left;}
+.st-key-draft_view_options [class*="st-key-draft_tile_"] button p {margin:0;text-align:left;color:#354C3D;line-height:1.35;font-size:.84rem;overflow-wrap:anywhere;}
+.st-key-draft_view_options [class*="st-key-draft_tile_"] button strong:first-of-type {display:inline-block;color:#123C2C;font:600 1.15rem/1.2 Georgia,serif;margin:0 0 .28rem;}
+.st-key-draft_view_options [class*="st-key-draft_tile_"] button strong:last-of-type {display:block;text-align:center;box-sizing:border-box;width:100%;margin:.65rem 0 0;padding:.48rem .35rem;border-radius:6px;font:600 .85rem/1.25 sans-serif;}
+.st-key-draft_view_options [class*="st-key-draft_tile_watch_"] button strong:last-of-type {background:#123C2C;color:#FFFDF7;border:1px solid #123C2C;}
+.st-key-draft_view_options [class*="st-key-draft_tile_quick_"] button {border-color:#CBBE9F!important;}
+.st-key-draft_view_options [class*="st-key-draft_tile_quick_"] button strong:last-of-type {background:#F7F3E9;color:#123C2C;border:1px solid #BDA46A;}
+.st-key-draft_view_options [class*="st-key-draft_tile_"] button:focus-visible {outline:2px solid #80642F!important;outline-offset:2px;}
 .inv-draft-reveal {text-align:center;background:#123C2C;color:#FFFDF7;border:1px solid #BDA46A;border-radius:10px;padding:1rem .5rem;}
 .inv-draft-reveal small,.inv-draft-reveal span {display:block;color:#DEC58C;font-size:.8rem;}
 .inv-draft-reveal strong {display:block;font:600 2rem Georgia,serif;margin:.4rem 0;}
@@ -2006,19 +2025,20 @@ with simulator:
                         draft_reveal()
 
                     elif mode=="Simulate snake draft" and not picks:
-                        section_heading("Set up the simulated draft","Choose how to view the model’s ten picks. Both options use the same draft logic.")
-                        st.caption(f"✓ {side_names[draft_first]} picks first · Simulated snake draft")
-                        with st.expander("Optional · Captain strategies"):
+                        st.html(f'<div class="inv-draft-setup-header"><h2>Simulated draft</h2><p>10 picks · Snake draft</p>'
+                                f'<div class="inv-draft-setup-first"><span>✓ FIRST PICK</span>'
+                                f'<strong>{escape(side_names[draft_first])}</strong></div></div>')
+                        with st.expander("Captain strategies (optional)"):
                             left,right=st.columns(2,gap="small")
                             for col,idx in ((left,0),(right,1)):
                                 profile=col.selectbox(side_names["AB"[idx]],PROFILE_NAMES,index=PROFILE_NAMES.index(flow["profiles"][idx]),key="draft_profile_"+repr(selected_captains)+str(idx))
                                 flow["profiles"][idx]=profile
                             st.caption("Captains weigh expected points and scoring risk. These are model strategies, not personality predictions.")
-                        left,right=st.columns(2,gap="small")
-                        with left:
-                            watch=draft_tile("Watch the draft","Reveal all ten picks in order.","watch")
-                        with right:
-                            quick=draft_tile("Quick sim","Go straight to the final rosters.","quick")
+                        st.html('<div class="inv-draft-view-head"><strong>Choose how to view the draft</strong>'
+                                '<span>Both options use the same simulation model.</span></div>')
+                        with st.container(key="draft_view_options",gap="small"):
+                            watch=draft_tile("Watch the draft","See all ten picks in order with clubhouse commentary.  \n**Start draft →**","watch")
+                            quick=draft_tile("Quick simulation","Skip the reveal and see the final rosters immediately.  \n**View final teams →**","quick")
                         if watch or quick:
                             with st.spinner("Captains are making their picks…"):
                                 teams,_=snake_team_draft(selected_captains,custom_handicaps,first=draft_first,consistency=custom_consistency,strategy_a=DEFAULT_STRATEGY_PROFILES[flow["profiles"][0]],strategy_b=DEFAULT_STRATEGY_PROFILES[flow["profiles"][1]])
