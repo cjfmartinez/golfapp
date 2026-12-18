@@ -953,7 +953,7 @@ def singles_comeback_analysis(team_a, team_b, h, c, score_a, score_b, current, t
 # Scoped responsive header: no global overrides to Streamlit widgets.
 # Keep the welcome reference off the player workspace to preserve mobile space.
 player_workspace = (
-    st.session_state.get("sim_entry") in ("players","captains","draft","pairings","singles")
+    st.session_state.get("sim_entry") in ("players","captains","draft","pairings","singles_intro","singles")
     and st.session_state.get("invitational_active_tab", "Simulator") == "Simulator"
     and (not st.session_state.get("baseline_scenario") or st.session_state.get("sim_show_setup", False))
 )
@@ -1291,6 +1291,45 @@ st.markdown("""
 .inv-draft-commentary {background:#FFFDF7;border:1px solid #D9CEB7;border-radius:9px;padding:.7rem .8rem;margin:.5rem 0;}
 .inv-draft-commentary small {display:block;color:#80642F;font-weight:700;letter-spacing:.06em;font-size:.72rem;margin-bottom:.3rem;}
 .inv-draft-commentary p {color:#21372C;font-size:.9rem;line-height:1.45;margin:0;}
+/* Dedicated final-nine opener and a compact live score strip for the lineup editor. */
+.inv-round3-hero {background:#123C2C;color:#FFFDF7;border:1px solid #BDA46A;border-radius:11px;padding:1rem .65rem .85rem;text-align:center;}
+.inv-round3-hero > small {display:block;color:#DEC58C;font-size:.72rem;letter-spacing:.09em;font-weight:600;}
+.inv-round3-hero h2 {font:600 clamp(1.6rem,6vw,2.25rem)/1.13 Georgia,serif;color:#FFFDF7!important;margin:.35rem 0 .48rem;padding:0;}
+.inv-round3-hero > p {font-size:.84rem;color:#DCE8DC;margin:.15rem 0 .68rem;line-height:1.35;}
+.inv-round3-hero .inv-round3-stakes {display:flex;align-items:center;justify-content:center;gap:.6rem;padding:.65rem .2rem .1rem;margin:.6rem 0 0;border-top:1px solid #557565;}
+.inv-round3-stakes strong {font:600 2.15rem/1 Georgia,serif;color:#DEC58C;}
+.inv-round3-stakes div {text-align:left;font-size:.8rem;line-height:1.3;color:#FFFDF7;}
+.inv-round3-stakes small {display:block;color:#DCE8DC;font-size:.7rem;}
+.inv-round3-scoregrid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;}
+.inv-round3-score {min-width:0;border-radius:8px;border:1px solid #BDA46A;background:#1C503A;color:#FFFDF7;padding:.8rem .25rem;text-align:center;overflow-wrap:anywhere;}
+.inv-round3-score.gold {background:#D5BB83;color:#123C2C;}
+.inv-round3-score span {font-size:.85rem;line-height:1.25;display:block;}
+.inv-round3-score strong {font:600 2.6rem/1.06 Georgia,serif;display:block;margin:.22rem 0 .3rem;font-variant-numeric:tabular-nums;}
+.inv-round3-score small {display:block;font-size:.75rem;line-height:1.25;}
+.inv-round3-breakdown {background:#FFFDF7;border:1px solid #CBBE9F;border-radius:9px;padding:.65rem .6rem;text-align:center;color:#123C2C;margin-top:.55rem;}
+.inv-round3-breakdown > strong {display:block;font:600 1.08rem/1.2 Georgia,serif;margin:0 0 .4rem;}
+.inv-round3-row {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(0,1fr);gap:.3rem;align-items:center;padding:.45rem 0;border-bottom:1px solid #E9E2D2;}
+.inv-round3-row:last-of-type {border-bottom:0;}
+.inv-round3-row span {font-size:.78rem;}
+.inv-round3-row strong {font-size:.98rem;font-variant-numeric:tabular-nums;}
+.inv-round3-breakdown > small {display:block;border-top:1px solid #E9E2D2;padding-top:.45rem;margin-top:.25rem;color:#53695B;font-size:.72rem;line-height:1.3;}
+.inv-round3-pick {background:#FFFDF7;border:1px solid #BDA46A;border-radius:8px;padding:.65rem .75rem;color:#123C2C;line-height:1.35;}
+.inv-round3-pick strong {display:block;font:600 1.08rem/1.2 Georgia,serif;margin-bottom:.18rem;}
+.inv-round3-pick span {font-size:.82rem;display:block;}
+.inv-round3-strip .inv-round3-score {padding:.52rem .25rem;background:#123C2C;}
+.inv-round3-strip .inv-round3-score.gold {background:#D5BB83;}
+.inv-round3-strip .inv-round3-score span {font-size:.76rem;}
+.inv-round3-strip .inv-round3-score strong {font-size:1.85rem;margin:.12rem 0;}
+.inv-round3-strip .inv-round3-score small {font-size:.72rem;}
+.inv-round3-odds {background:#FFFDF7;border:1px solid #CBBE9F;border-radius:9px;padding:.55rem .45rem;text-align:center;color:#123C2C;}
+.inv-round3-odds > strong {font-size:.79rem;display:block;margin-bottom:.38rem;}
+.inv-round3-odds-grid {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.65fr) minmax(0,1fr);gap:.35rem;}
+.inv-round3-odds-grid > div {min-width:0;overflow-wrap:anywhere;border-radius:6px;padding:.38rem .16rem;background:#EEE9DE;color:#123C2C;}
+.inv-round3-odds-grid > div:first-child {background:#123C2C;color:#FFFDF7;}
+.inv-round3-odds-grid > div:last-child {background:#D5BB83;color:#123C2C;}
+.inv-round3-odds-grid small {display:block;font-size:.68rem;line-height:1.25;}
+.inv-round3-odds-grid strong {display:block;font:600 1.24rem/1.2 Georgia,serif;margin:.15rem 0;font-variant-numeric:tabular-nums;}
+.inv-round3-odds > small {display:block;font-size:.69rem;color:#53695B;margin:.45rem 0 0;}
 .inv-swap-heading {margin:0 0 .2rem;}
 .inv-swap-heading small {font-size:.72rem;letter-spacing:.09em;color:#80642F;font-weight:600;}
 .inv-swap-heading h2 {font:600 1.55rem/1.2 Georgia,serif;color:#123C2C;margin:.25rem 0;}
@@ -1677,6 +1716,58 @@ def render_roster_replay(flow, order, handicaps, side_names, notes):
     replay_fragment()
 
 
+def round3_score_grid(score_a, score_b, sides):
+    cards=[]
+    for side,score,color in (("A",score_a,"green"),("B",score_b,"gold")):
+        need=54.5-score
+        # A team down 54–0 can still force a tie, but cannot win outright.
+        need_text=f"{need:g} pts to win" if need<=54 else "54 pts to tie · Win out of reach"
+        cards.append(f'<div class="inv-round3-score {color}"><span>{escape(sides[side])}</span>'
+                     f'<strong>{score:g}</strong><small>{need_text}</small></div>')
+    return '<div class="inv-round3-scoregrid">'+"".join(cards)+'</div>'
+
+
+def round3_stage_markup(r1, r2, sides):
+    score_a,score_b=r1[1]+r2[1],r1[2]+r2[2]
+    if score_a==score_b:
+        headline="All square after 18 holes"
+    else:
+        leader="A" if score_a>score_b else "B"
+        headline=f"{sides[leader]} leads by {abs(score_a-score_b):g} points"
+    rows="".join(f'<div class="inv-round3-row"><strong>{pa:g}</strong><span>{label}</span><strong>{pb:g}</strong></div>'
+                 for label,pa,pb in (("Scramble",r1[1],r1[2]),("Alternate shot",r2[1],r2[2])))
+    return (f'<div class="inv-round3-hero"><small>ROUND 3 · SINGLES</small><h2>The final nine</h2>'
+            f'<p>{escape(headline)}</p>{round3_score_grid(score_a,score_b,sides)}'
+            '<div class="inv-round3-stakes"><strong>54</strong><div>points still in play<small>6 head-to-heads · 9 points each</small></div></div></div>'
+            f'<div class="inv-round3-breakdown"><strong>How we got here</strong>{rows}'
+            '<small>54.5 total points wins · A 54–54 finish is a tie.</small></div>')
+
+
+def round3_projected_markup(odds,sides):
+    return (f'<div class="inv-round3-odds"><strong>Projected tournament outcome</strong><div class="inv-round3-odds-grid">'
+            f'<div><small>{escape(sides["A"])}</small><strong>{100*odds["a_win"]:.1f}%</strong></div>'
+            f'<div><small>Tie</small><strong>{100*odds["tie"]:.1f}%</strong></div>'
+            f'<div><small>{escape(sides["B"])}</small><strong>{100*odds["b_win"]:.1f}%</strong></div></div>'
+            '<small>Model probabilities based on the current matchups and locked score.</small></div>')
+
+
+def choose_singles_first(work,sides,wk,location):
+    leader=work["leader"]
+    if leader=="TIE":
+        first=work["tie_first"]
+        work["singles_first"]=first
+        st.html(f'<div class="inv-round3-pick"><strong>{escape(sides[first])} picks first</strong>'
+                '<span>The teams tied after 18 holes; a simulated coin flip settled the draft order.</span></div>')
+        return first
+    choices=[leader,"B" if leader=="A" else "A"]
+    previous=work.get("singles_first",work.get("previous_first",leader))
+    first=st.radio(f"{sides[leader]} leads and chooses who picks first:",choices,
+                   index=choices.index(previous) if previous in choices else 0,
+                   format_func=lambda side:sides[side],horizontal=True,key=f"sim_singles_first_{location}_{wk}")
+    work["singles_first"]=first
+    return first
+
+
 def render_inline_matchups(editor, ta, tb, h, c, name_a, name_b, wk, players_per_side, labels, recommended_pairs):
     """Render editable fixtures in place. Swaps preserve both rosters and draft slots."""
     pairs=editor["pairs"]
@@ -1803,7 +1894,14 @@ if st.session_state.pop("inv_scroll_top",False):
         if(doc.scrollingElement)doc.scrollingElement.scrollTop=0;
         window.parent.scrollTo(0,0);
       }
-      resetScroll();requestAnimationFrame(resetScroll);setTimeout(resetScroll,180);
+      let userTouched=false;
+      doc.addEventListener('touchstart',()=>{userTouched=true;},{once:true,passive:true});
+      doc.addEventListener('wheel',()=>{userTouched=true;},{once:true,passive:true});
+      resetScroll();
+      requestAnimationFrame(resetScroll);
+      for(const delay of [100,250,500,850]){
+        setTimeout(()=>{if(!userTouched)resetScroll();},delay);
+      }
     } catch(e) {}
     </script>""",height=0,scrolling=False)
 
@@ -2290,7 +2388,7 @@ with simulator:
                         st.session_state["inv_scroll_top"]=True
                         st.rerun()
 
-    if show_setup and entry in ("pairings","singles"):
+    if show_setup and entry in ("pairings","singles_intro","singles"):
         work=st.session_state.get("sim_round_work")
         if not work:
             st.session_state["sim_entry"]="draft"
@@ -2383,31 +2481,55 @@ with simulator:
                 work["leader"]=result_for_scores(work["r1"][1]+work["r2"][1],work["r1"][2]+work["r2"][2])
                 work["tie_first"]=random.choice(["A","B"])
                 work["played_pairs"]=pairs
-                for key in ("singles_modes","singles_editors","singles_inline_editors","comeback_analysis"):
+                for key in ("singles_modes","singles_editors","singles_inline_editors","comeback_analysis","singles_first"):
                     work.pop(key,None)
+                for location in ("intro","editor"):
+                    st.session_state.pop(f"sim_singles_first_{location}_{wk}",None)
                 work["played_debug"]=work["debug"] if mode=="Captain recommendations" else {}
-                st.session_state["sim_entry"]="singles"
+                st.session_state["sim_entry"]="singles_intro"
+                st.session_state["inv_scroll_top"]=True
                 st.rerun()
             if st.button("← Back to team draft",width="stretch",key="sim_pair_back"):
                 st.session_state["sim_entry"]="draft"
                 st.rerun()
-        else:
+        elif entry=="singles_intro":
             r1,r2=work["r1"],work["r2"]
-            score_a,score_b=r1[1]+r2[1],r1[2]+r2[2]
-            leader=work["leader"]
-            st.html('<div class="inv-swap-heading"><small>ROUND 3</small><h2>Singles matchups</h2><p>The first two rounds are locked. 54 points remain.</p></div>')
-            st.markdown(f'<div class="inv-live-score"><div><small>{escape(name_a)}</small><strong>{score_a:g}</strong><small>Needs {54.5-score_a:g} to win</small></div><div><small>{escape(name_b)}</small><strong>{score_b:g}</strong><small>Needs {54.5-score_b:g} to win</small></div></div>',unsafe_allow_html=True)
-            st.caption("Tied after 18 holes · Coin flip determines first pick." if leader=="TIE" else f"{sides[leader]} leads and chooses who picks first.")
+            st.html(round3_stage_markup(r1,r2,sides))
+            st.markdown("#### Singles draft order")
+            choose_singles_first(work,sides,wk,"intro")
+            if st.button("Set singles matchups →",type="primary",width="stretch",key="sim_to_singles_matchups"):
+                st.session_state.pop(f"sim_singles_first_editor_{wk}",None)
+                st.session_state["sim_entry"]="singles"
+                st.session_state["inv_scroll_top"]=True
+                st.rerun()
             with st.expander("Review the first two rounds"):
-                st.dataframe(pd.DataFrame([{"Round":"Scramble",name_a:r1[1],name_b:r1[2]},{"Round":"Alternate shot",name_a:r2[1],name_b:r2[2]}]),hide_index=True,width="stretch")
                 for title,round_data in (("Scramble",r1),("Alternate shot",r2)):
                     st.markdown(f"**{title}**")
                     for match in round_data[3]:
                         pa,pb=tournament_points_from_hole_scorecard(match["hole_scorecard"])
                         st.write(f"{' & '.join(match['pair_a'])} vs {' & '.join(match['pair_b'])} · {pa:g}–{pb:g}")
-            first=work["tie_first"] if leader=="TIE" else st.radio("Who should pick first?",[leader,"B" if leader=="A" else "A"],index=1 if work.get("previous_first") and work["previous_first"]!=leader else 0,format_func=lambda side:sides[side],horizontal=True,key="sim_singles_first_"+wk)
+                if not work.get("from_results") and st.button("Change team matchups (replays Rounds 1 & 2)",width="stretch",key="sim_intro_team_back"):
+                    st.session_state["sim_entry"]="pairings"
+                    st.session_state["inv_scroll_top"]=True
+                    st.rerun()
+        else:
+            r1,r2=work["r1"],work["r2"]
+            score_a,score_b=r1[1]+r2[1],r1[2]+r2[2]
+            leader=work["leader"]
+            st.html('<div class="inv-swap-heading"><small>ROUND 3 · 54 POINTS REMAIN</small><h2>Singles matchups</h2></div>')
+            st.html('<div class="inv-round3-strip">'+round3_score_grid(score_a,score_b,sides)+'</div>')
+            if st.button("← Round 3 overview",width="stretch",key="sim_singles_overview"):
+                st.session_state.pop(f"sim_singles_first_intro_{wk}",None)
+                st.session_state["sim_entry"]="singles_intro"
+                st.session_state["inv_scroll_top"]=True
+                st.rerun()
             if leader=="TIE":
-                st.caption(f"{sides[first]} won the simulated coin flip.")
+                first=work["tie_first"]
+                st.caption(f"First pick · {sides[first]} won the simulated coin flip")
+            else:
+                first=st.session_state.get(f"sim_singles_first_editor_{wk}",work.get("singles_first",work.get("previous_first",leader)))
+                with st.expander(f"First pick · {sides[first]} (change)"):
+                    first=choose_singles_first(work,sides,wk,"editor")
             other="B" if first=="A" else "A"
             order=[(first,other,other,first)[i%4] for i in range(6)]
             recommended=snake_draft_singles_matchups(ta,tb,h,first,c)
@@ -2424,9 +2546,12 @@ with simulator:
                 mode="Keep previous matchups"
             if comeback and comeback["first"]==first and matches==list(comeback["result"]["best"]["pairs"]) and mode!="Captain recommendations":
                 mode="Optimized comeback lineup"
+            complete=len(matches)==6
+            if complete:
+                odds=outcome_odds([((a,),(b,),"singles") for a,b in matches],h,c,score_a,score_b)
+                st.html(round3_projected_markup(odds,sides))
             st.caption({"Captain recommendations":"Captain-recommended lineup","Keep previous matchups":"Previously saved lineup","Optimized comeback lineup":"Optimized comeback lineup"}.get(mode,"Custom lineup"))
             render_inline_matchups(editor,ta,tb,h,c,name_a,name_b,wk+"_singles_"+first,1,[f"PICK {i+1} · {sides[side]}" for i,side in enumerate(order)],recommended_pairs)
-            complete=len(matches)==6
             if complete:
                 rows=[]
                 for i,((a,b),side) in enumerate(zip(matches,order),1):
@@ -2480,13 +2605,6 @@ with simulator:
                     st.caption("The default captain picks the available head-to-head with the biggest immediate expected points advantage. It does not plan the entire draft. Commentary is friendly trash talk, not a claim about anyone's real intentions.")
                     if st.checkbox("Show underlying matchup numbers",key="singles_math_"+wk+first):
                         st.dataframe(pd.DataFrame(rows).round(2),hide_index=True,width="stretch")
-                odds=outcome_odds([((a,),(b,),"singles") for a,b in matches],h,c,score_a,score_b)
-                st.markdown("#### Projected tournament outcome")
-                left,mid,right=st.columns(3)
-                left.metric(name_a,f"{100*odds['a_win']:.1f}%")
-                mid.metric("Tie",f"{100*odds['tie']:.1f}%")
-                right.metric(name_b,f"{100*odds['b_win']:.1f}%")
-                st.caption("Model probabilities conditional on these matchups and the locked score, not guarantees.")
                 target="B" if score_a>score_b else "A" if score_b>score_a else st.radio("Which captain should we help?",["A","B"],format_func=lambda side:sides[side],horizontal=True,key="comeback_target_"+wk)
                 target_name=sides[target]
                 win_key=target.lower()+"_win"
@@ -2535,10 +2653,6 @@ with simulator:
                     st.session_state["sim_show_setup"]=False
                     st.session_state["sim_entry"]="results"
                     st.session_state["inv_scroll_top"]=True
-                    st.rerun()
-            if not work.get("from_results"):
-                if st.button("← Change team matchups (replays Rounds 1 & 2)",width="stretch",key="sim_singles_back"):
-                    st.session_state["sim_entry"]="pairings"
                     st.rerun()
     baseline = st.session_state.get("baseline_scenario")
     if baseline and not show_setup:
