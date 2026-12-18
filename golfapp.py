@@ -947,6 +947,122 @@ def singles_comeback_analysis(team_a, team_b, h, c, score_a, score_b, current, t
             "count":len(ranked)}
 
 
+RESULT_ROUNDS=(("r1","Scramble",3),("r2","Alternate shot",3),("r3","Singles",4))
+
+
+def result_player_rankings(data):
+    """Award each golfer their full shared match points, plus their singles points."""
+    points={p:[0.0,0.0,0.0] for p in list(data["team_a"])+list(data["team_b"])}
+    for round_idx,(key,_,card_idx) in enumerate(RESULT_ROUNDS):
+        for match in data[key][card_idx]:
+            pa,pb=tournament_points_from_hole_scorecard(match["hole_scorecard"])
+            for p in match["pair_a"]:
+                points[p][round_idx]+=pa
+            for p in match["pair_b"]:
+                points[p][round_idx]+=pb
+    ranked=[]
+    for team in (data["team_a"],data["team_b"]):
+        players=sorted(team,key=lambda p:(-sum(points[p]),p.casefold()))
+        rows=[]
+        last_total=None
+        rank=0
+        for idx,p in enumerate(players,1):
+            total=sum(points[p])
+            if total!=last_total:
+                rank=idx
+            rows.append({"rank":rank,"player":p,"rounds":tuple(points[p]),"total":total})
+            last_total=total
+        ranked.append(rows)
+    return ranked
+
+
+def result_leaderboard_markup(data,handicaps):
+    """Compact after-action scoreboard, split by team; includes the final rosters."""
+    teams=result_player_rankings(data)
+    cards=[]
+    score_a,score_b=data["final"]
+    for idx,rows in enumerate(teams):
+        captain=data["captains"][idx]
+        team_name=f"Team {captain}"
+        status="TIED" if score_a==score_b else "WINNER" if data["final"][idx]>data["final"][1-idx] else "FINAL"
+        body=[]
+        for row in rows:
+            p=row["player"]
+            detail=f"{handicaps[p]:g} HCP"+(" · Captain" if p==captain else "")
+            a,b,c=row["rounds"]
+            leader=' class="leader"' if row["rank"]==1 else ""
+            body.append(f'<tr{leader}><td>{row["rank"]}</td><td><strong>{escape(p)}</strong><small>{escape(detail)}</small></td>'
+                        f'<td>{a:g}</td><td>{b:g}</td><td>{c:g}</td><td>{row["total"]:g}</td></tr>')
+        color=" gold" if idx else ""
+        cards.append(f'<section class="inv-leaderboard-card{color}"><div class="inv-leaderboard-team">'
+                     f'<strong>{escape(team_name)}</strong><small>{status}</small></div>'
+                     f'<table class="inv-leaderboard-table" aria-label="{escape(team_name)} player points leaderboard">'
+                     '<thead><tr><th scope="col">#</th><th scope="col">Golfer</th><th scope="col" title="Scramble">SCR</th>'
+                     '<th scope="col" title="Alternate shot">ALT</th><th scope="col" title="Singles">SGL</th><th scope="col">PTS</th></tr></thead>'
+                     '<tbody>'+"".join(body)+'</tbody></table></section>')
+    return ('<div class="inv-leaderboard"><h2>Player leaderboard</h2><div class="inv-leaderboard-grid">'
+            +"".join(cards)+'</div><p>SCR = Scramble · ALT = Alternate shot · SGL = Singles. '
+            'Both partners receive all of their shared match points in the first two rounds; player totals do not add up to the team score.</p></div>')
+
+
+def result_match_scorecard_markup(match,name_a,name_b):
+    """Display the saved gross strokes and actual per-hole points for a single matchup."""
+    holes=match["hole_scorecard"]
+    pa,pb=tournament_points_from_hole_scorecard(holes)
+    title_a=" & ".join(match["pair_a"])
+    title_b=" & ".join(match["pair_b"])
+    body=[]
+    for h in holes:
+        a,b=points_from_winner(h["hole_winner"])
+        cls_a=' class="hole-green"' if a==1 else ""
+        cls_b=' class="hole-gold"' if b==1 else ""
+        body.append(f'<tr><td>{h["hole"]:g}</td><td>{h["par"]:g}</td><td{cls_a}>{h["strokes_a"]:g}</td>'
+                    f'<td{cls_b}>{h["strokes_b"]:g}</td><td>{a:g} – {b:g}</td></tr>')
+    strokes_a=sum(h["strokes_a"] for h in holes)
+    strokes_b=sum(h["strokes_b"] for h in holes)
+    par_total=sum(h["par"] for h in holes)
+    return (f'<div class="inv-card-match"><div><small>{escape(name_a)}</small><strong>{escape(title_a)}</strong><b>{pa:g} pts</b></div>'
+            f'<div class="gold"><small>{escape(name_b)}</small><strong>{escape(title_b)}</strong><b>{pb:g} pts</b></div></div>'
+            '<table class="inv-hole-table" aria-label="Hole-by-hole gross strokes and tournament points">'
+            '<thead><tr><th scope="col">Hole</th><th scope="col">Par</th><th scope="col">Green strokes</th>'
+            '<th scope="col">Gold strokes</th><th scope="col">Pts (L–R)</th></tr></thead><tbody>'
+            +"".join(body)+f'</tbody><tfoot><tr><td>Total</td><td>{par_total:g}</td><td>{strokes_a:g}</td>'
+            f'<td>{strokes_b:g}</td><td>{pa:g} – {pb:g}</td></tr></tfoot></table>')
+
+
+def open_result_round_scorecard(data,key,label,card_idx,name_a,name_b,version):
+    """Open a native dialog for the selected round; changing matchups never replays holes."""
+    @st.dialog(f"{label} scorecards",width="large")
+    def scorecard_dialog():
+        round_data=data[key]
+        cards=round_data[card_idx]
+        st.html(f'<div class="inv-card-round-total"><div><small>{escape(name_a)}</small><strong>{round_data[1]:g}</strong></div>'
+                f'<div class="gold"><small>{escape(name_b)}</small><strong>{round_data[2]:g}</strong></div></div>')
+        debug=data.get("decision_debug",{}).get("r1",{}).get("first_match") if key=="r1" else None
+        if debug:
+            view=st.radio("View",["Scorecards","Captain reasoning"],horizontal=True,
+                          label_visibility="collapsed",key=f"result_card_view_{version}_{key}")
+            if view=="Captain reasoning":
+                st.markdown("**Why the captains chose the opening matchup**")
+                st.caption("The heuristic weighs combined expected points, match win probability and scoring variance across both team rounds.")
+                st.markdown(f"**{name_a} · Opening options**")
+                st.dataframe(format_debug_df(pd.DataFrame(debug["A_candidates_top3"])),hide_index=True,width="stretch")
+                st.markdown(f"**{name_b} · Best responses**")
+                st.dataframe(format_debug_df(pd.DataFrame(debug["B_best_response_top3"])),hide_index=True,width="stretch")
+                return
+        if key=="r2":
+            st.caption("Partners and opponents are locked from the scramble.")
+        if key=="r3":
+            side_names={"A":name_a,"B":name_b,"TIE":"Tie"}
+            st.caption(f"Leader after Round 2: {side_names.get(data['round2_leader'],data['round2_leader'])} · First pick: {side_names.get(data['round3_first_picker'],data['round3_first_picker'])}")
+        # Numbered matchup buttons avoid a dropdown and keep all six singles choices visible.
+        match_idx=st.radio("Choose a matchup",list(range(len(cards))),format_func=lambda idx:str(idx+1),
+                           horizontal=True,key=f"result_card_match_{version}_{key}")
+        st.html(result_match_scorecard_markup(cards[match_idx],name_a,name_b))
+        st.caption("Lower gross strokes win 1 point. Ties earn ½ point per side; all nine holes count.")
+    scorecard_dialog()
+
+
 # ---------------------------
 # STREAMLIT UI
 # ---------------------------
@@ -1405,12 +1521,65 @@ st.markdown("""
 .inv-results-heading p {font-size:.8rem;color:#6D796F;margin:0;}
 .inv-results-winner {text-align:center;font:600 1.05rem/1.3 Georgia,serif;color:#123C2C;padding:.5rem;background:#E6EBDD;border-radius:6px;}
 .inv-final-score strong {font-size:2.5rem;}
-.inv-result-breakdown {background:#FFFDF7;border:1px solid #D9CEB7;border-radius:8px;padding:.5rem .65rem;color:#123C2C;text-align:center;}
-.inv-result-breakdown > small {font-size:.65rem;letter-spacing:.1em;color:#80642F;}
-.inv-result-round {display:grid;grid-template-columns:1fr 2fr 1fr;gap:.3rem;align-items:center;padding:.4rem 0;border-bottom:1px solid #E9E2D2;}
-.inv-result-round:last-child {border-bottom:0;}
-.inv-result-round span {font-size:.8rem;}
-.inv-result-round strong {font-variant-numeric:tabular-nums;font-size:1rem;}
+.inv-results-round-title {text-align:center;color:#123C2C;padding:.1rem 0 .2rem;}
+.inv-results-round-title strong {display:block;font-size:.77rem;letter-spacing:.09em;color:#80642F;}
+.inv-results-round-title small {display:block;font-size:.74rem;line-height:1.35;color:#53695B;margin:.25rem 0 0;}
+.st-key-result_round_table [data-testid="stVerticalBlock"],.st-key-result_round_table {gap:.15rem!important;}
+[data-testid="stVerticalBlockBorderWrapper"]:has(> .st-key-result_round_table) {background:#FFFDF7;border-radius:8px;}
+.st-key-result_round_table [class*="st-key-result_round_row_"] button {width:100%;height:auto!important;min-height:2.65rem!important;display:flex!important;justify-content:center!important;align-items:center!important;background:transparent!important;border:1px solid transparent!important;border-bottom-color:#D9CEB7!important;border-radius:4px!important;padding:.35rem .1rem!important;color:#123C2C!important;box-shadow:none!important;}
+.st-key-result_round_table [class*="st-key-result_round_row_"] button [data-testid="stMarkdownContainer"] {width:100%;min-width:0;}
+.st-key-result_round_table [class*="st-key-result_round_row_"] button p {display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,2.2fr) minmax(0,1fr);align-items:center;gap:.25rem;line-height:1.3;text-align:center;margin:0!important;color:#123C2C!important;}
+.st-key-result_round_table [class*="st-key-result_round_row_"] button p br {display:none;}
+.st-key-result_round_table [class*="st-key-result_round_row_"] button p strong {font-size:1.05rem;font-variant-numeric:tabular-nums;}
+.st-key-result_round_table [class*="st-key-result_round_row_"] button p em {font-style:normal;font-size:.85rem;text-decoration:underline;text-decoration-color:#BDA46A;text-underline-offset:.2em;}
+.st-key-result_round_table .st-key-result_round_row_r3 button {border-bottom-color:transparent!important;}
+.st-key-result_round_table [class*="st-key-result_round_row_"] button:hover {background:#E6EBDD!important;border-color:#B8C4B3!important;}
+.st-key-result_round_table [class*="st-key-result_round_row_"] button:focus-visible {outline:2px solid #80642F!important;outline-offset:1px;}
+/* Post-tournament leaderboard. Team-round points are shared, not individual strokes. */
+.inv-leaderboard {margin:.3rem 0 .45rem;color:#123C2C;}
+.inv-leaderboard > h2 {font:600 clamp(1.4rem,5vw,1.8rem)/1.15 Georgia,serif;margin:0 0 .4rem;padding:0;color:#123C2C;}
+.inv-leaderboard-grid {display:grid;grid-template-columns:minmax(0,1fr);gap:.65rem;}
+@media(min-width:850px){.inv-leaderboard-grid {grid-template-columns:repeat(2,minmax(0,1fr));}}
+.inv-leaderboard-card {min-width:0;background:#123C2C;border:1px solid #BDA46A;border-radius:9px;overflow:hidden;color:#FFFDF7;}
+.inv-leaderboard-team {display:flex;justify-content:space-between;align-items:center;gap:.4rem;background:#214D3B;padding:.65rem .6rem;border-bottom:1px solid #527363;}
+.inv-leaderboard-card.gold .inv-leaderboard-team {background:#D5BB83;color:#123C2C;border-color:#BDA46A;}
+.inv-leaderboard-team strong {font:600 clamp(1rem,4vw,1.25rem)/1.2 Georgia,serif;color:inherit;overflow-wrap:anywhere;}
+.inv-leaderboard-team small {font-size:.68rem;color:inherit;white-space:nowrap;font-weight:600;}
+.inv-leaderboard-table {width:100%;border-collapse:collapse;table-layout:fixed;font-size:.8rem;font-variant-numeric:tabular-nums;}
+.inv-leaderboard-table th,.inv-leaderboard-table td {border:0;color:#FFFDF7;padding:.38rem .08rem;text-align:center;line-height:1.2;vertical-align:middle;overflow-wrap:anywhere;}
+.inv-leaderboard-table thead th {background:#0D3023;color:#DCE8DC;font-size:.64rem;font-weight:600;letter-spacing:.02em;padding:.45rem .08rem;}
+.inv-leaderboard-table th:nth-child(1) {width:9%;}
+.inv-leaderboard-table th:nth-child(2) {width:35%;text-align:left;}
+.inv-leaderboard-table th:nth-child(3),.inv-leaderboard-table th:nth-child(4),.inv-leaderboard-table th:nth-child(5) {width:13%;}
+.inv-leaderboard-table th:nth-child(6) {width:17%;}
+.inv-leaderboard-table tbody tr {border-top:1px solid #315646;background:#123C2C;}
+.inv-leaderboard-table tbody tr:nth-child(even) {background:#194532;}
+.inv-leaderboard-table tbody tr.leader {background:#315746;box-shadow:inset 3px 0 #DEC58C;}
+.inv-leaderboard-table tbody td:nth-child(2) {text-align:left;padding-right:.2rem;}
+.inv-leaderboard-table tbody td:nth-child(2) strong {display:block;color:#FFFDF7;font-size:.82rem;}
+.inv-leaderboard-table tbody td:nth-child(2) small {display:block;color:#C9D9CA;font-size:.63rem;margin-top:.12rem;}
+.inv-leaderboard-table tbody td:first-child {color:#D5BB83;font-weight:600;}
+.inv-leaderboard-table tbody td:last-child {color:#DEC58C;font-size:1rem;font-weight:700;}
+.inv-leaderboard > p {font-size:.73rem;line-height:1.35;color:#53695B;margin:.55rem 0 0;}
+/* Round drill-down: one nine-hole match card per view, not a wide dataframe. */
+.inv-card-round-total {display:grid;grid-template-columns:1fr 1fr;gap:.35rem;margin:0 0 .2rem;}
+.inv-card-round-total > div,.inv-card-match > div {min-width:0;text-align:center;border-radius:6px;padding:.45rem .25rem;background:#123C2C;color:#FFFDF7;overflow-wrap:anywhere;}
+.inv-card-round-total > div.gold,.inv-card-match > div.gold {background:#D5BB83;color:#123C2C;}
+.inv-card-round-total small,.inv-card-match small {display:block;font-size:.73rem;line-height:1.2;color:inherit;}
+.inv-card-round-total strong {display:block;font:600 1.35rem/1.2 Georgia,serif;color:inherit;}
+.inv-card-match {display:grid;grid-template-columns:1fr 1fr;gap:.35rem;margin:.1rem 0 .4rem;}
+.inv-card-match strong {display:block;font-size:.9rem;margin:.18rem 0;line-height:1.25;color:inherit;}
+.inv-card-match b {display:block;font:600 1.2rem/1.2 Georgia,serif;color:inherit;}
+.inv-hole-table {width:100%;table-layout:fixed;border-collapse:collapse;color:#123C2C;background:#FFFDF7;font-size:.77rem;line-height:1.25;font-variant-numeric:tabular-nums;}
+.inv-hole-table th,.inv-hole-table td {border:0;text-align:center;padding:.38rem .08rem;overflow-wrap:anywhere;vertical-align:middle;}
+.inv-hole-table th {font-size:.68rem;color:#123C2C;background:#EEE9DE;line-height:1.2;}
+.inv-hole-table th:nth-child(1),.inv-hole-table th:nth-child(2) {width:15%;}
+.inv-hole-table th:nth-child(3),.inv-hole-table th:nth-child(4) {width:22%;}
+.inv-hole-table th:nth-child(5) {width:26%;}
+.inv-hole-table tbody tr {border-bottom:1px solid #E9E2D2;}
+.inv-hole-table td.hole-green {background:#DDEBDD;color:#123C2C;font-weight:700;}
+.inv-hole-table td.hole-gold {background:#EADAB1;color:#123C2C;font-weight:700;}
+.inv-hole-table tfoot {font-weight:700;border-top:2px solid #BDA46A;background:#EEE9DE;}
 [class*="st-key-result_destination_"] button {background:#E6EBDD!important;border:1px solid #B8C4B3!important;color:#123C2C!important;justify-content:flex-start;text-align:left;padding:.55rem .75rem;}
 [class*="st-key-result_destination_"] button p {text-align:left;font-size:.82rem;color:#123C2C;line-height:1.4;}
 [class*="st-key-result_destination_"] button strong {display:block;font-size:1rem;}
@@ -2680,10 +2849,19 @@ with simulator:
         final_a,final_b=data["final"]
         winner_name = {"Team A": name_a, "Team B": name_b}.get(data["winner"], data["winner"])
         result_text="All square · 54–54" if final_a==final_b else f"{winner_name} wins by {abs(final_a-final_b):g} points"
-        result_rounds=[("Scramble",data["r1"][1],data["r1"][2]),("Alternate shot",data["r2"][1],data["r2"][2]),("Singles",data["r3"][1],data["r3"][2])]
         st.html(f'<div class="inv-results-heading"><small>THE INVITATIONAL · 2027</small><h2>Tournament results</h2><p>27 holes complete · 108 points contested</p></div><div class="inv-results-winner">{escape(result_text)}</div><div class="inv-live-score inv-final-score"><div><small>{escape(name_a)}</small><strong>{final_a:g}</strong><small>{"WINNER" if final_a>final_b else "FINAL SCORE"}</small></div><div><small>{escape(name_b)}</small><strong>{final_b:g}</strong><small>{"WINNER" if final_b>final_a else "FINAL SCORE"}</small></div></div>')
-        round_html="".join(f'<div class="inv-result-round"><strong>{pa:g}</strong><span>{label}</span><strong>{pb:g}</strong></div>' for label,pa,pb in result_rounds)
-        st.html('<div class="inv-result-breakdown"><small>ROUND BY ROUND</small>'+round_html+'</div>')
+        with st.container(key="result_round_table",border=True,gap="small"):
+            st.html('<div class="inv-results-round-title"><strong>ROUND BY ROUND</strong><small>Tap a round to view its hole-by-hole scorecards.</small></div>')
+            for key,label,card_idx in RESULT_ROUNDS:
+                pa,pb=data[key][1:3]
+                with st.container(key="result_round_row_"+key):
+                    if st.button(f"**{pa:g}**  \n*{label}*  \n**{pb:g}**",width="stretch",key="result_scorecard_"+key):
+                        version=st.session_state.get("scenario_version",0)
+                        # Open on the scorecard itself, even after previously viewing captain reasoning.
+                        st.session_state.pop(f"result_card_view_{version}_{key}",None)
+                        st.session_state.pop(f"result_card_match_{version}_{key}",None)
+                        open_result_round_scorecard(data,key,label,card_idx,name_a,name_b,version)
+        st.html(result_leaderboard_markup(data,baseline["settings"]["handicaps"]))
         st.caption("Tournament saved · Explore a different strategy without changing the original scores.")
         st.markdown("#### What's next?")
         for tab,title,desc in (("Teams","Compare teams","Test different rosters and player assumptions."),("War Room","Captain’s War Room","Scout players, practice drafts and plan matchups."),("Balance","Tournament balance","Simulate many tournaments to explore competitiveness.")):
@@ -2702,31 +2880,6 @@ with simulator:
             st.session_state["sim_entry"]="singles"
             st.session_state["inv_scroll_top"]=True
             st.rerun()
-        with st.expander("Review final team rosters"):
-            show_team_cards(data["team_a"], data["team_b"], data["captains"], baseline["settings"]["handicaps"])
-        rows = []
-        for key, title, holes in (("r1", "Scramble", data["r1"][3]),
-                                   ("r2", "Alternate shot", data["r2"][3]),
-                                   ("r3", "Singles", data["r3"][4])):
-            rows.append({"Round": title, name_a: data[key][1], name_b: data[key][2]})
-            with st.expander(f"{title} · {data[key][1]:g} – {data[key][2]:g}"):
-                if key == "r2":
-                    st.caption("Partners and opponents are locked from the scramble.")
-                if key == "r3":
-                    st.caption(f"Leader after Round 2: { {'A': name_a, 'B': name_b}.get(data['round2_leader'], data['round2_leader'])} · First pick: { {'A': name_a, 'B': name_b}.get(data['round3_first_picker'], data['round3_first_picker'])}")
-                for match in holes:
-                    pa, pb = tournament_points_from_hole_scorecard(match["hole_scorecard"])
-                    st.markdown(f"**{' & '.join(match['pair_a'])} vs {' & '.join(match['pair_b'])} — {pa:g} : {pb:g}**")
-                    card = pd.DataFrame(match["hole_scorecard"])[["hole", "par", "strokes_a", "strokes_b", "hole_winner"]]
-                    card.columns = ["Hole", "Par", f"{name_a} strokes", f"{name_b} strokes", "Result"]
-                    card["Result"] = card["Result"].replace({"HALVE": "Tie", "A": name_a, "B": name_b})
-                    st.dataframe(card, hide_index=True, width="stretch")
-        debug = data.get("decision_debug", {}).get("r1", {}).get("first_match")
-        if debug:
-            with st.expander("Why did the captains choose their first scramble matchup?"):
-                st.caption("The current heuristic weighs combined expected points, average match win probability and scoring variance across both team rounds, one matchup at a time.")
-                st.dataframe(format_debug_df(pd.DataFrame(debug["A_candidates_top3"])), hide_index=True, width="stretch")
-                st.dataframe(format_debug_df(pd.DataFrame(debug["B_best_response_top3"])), hide_index=True, width="stretch")
         if st.button("Start a new tournament",key="sim_edit_setup",width="stretch"):
             st.session_state["sim_show_setup"]=True
             st.session_state["sim_entry"]=None
