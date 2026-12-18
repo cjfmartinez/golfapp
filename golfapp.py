@@ -1175,6 +1175,10 @@ st.markdown("""
 .inv-election-entry h2 {font:600 clamp(1.65rem,6.5vw,2.25rem)/1.12 Georgia,serif;color:#FFFDF7!important;margin:0 0 .6rem;padding:0;}
 .inv-election-entry p {color:#F1F2E9;font-size:1rem;line-height:1.5;margin:0;padding:0;}
 .inv-election-entry small {display:block;border-top:1px solid #557565;margin:.95rem 0 0;padding:.7rem 0 0;color:#E4D3A8;font-size:.78rem;line-height:1.35;}
+/* Captain review: a page heading and direct instruction, not a notification banner. */
+.inv-captain-review {margin:.3rem 0 .8rem;padding:.25rem 0 .85rem;border-bottom:1px solid #CBBE9F;color:#123C2C;}
+.inv-captain-review h2 {font:600 clamp(1.65rem,6.5vw,2.25rem)/1.14 Georgia,serif;color:#123C2C!important;margin:0 0 .6rem;padding:0;}
+.inv-captain-review p {color:#354C3D;font-size:1rem;line-height:1.5;margin:0;padding:0;}
 .st-key-election_entry_options [class*="st-key-election_method_"] button {display:flex!important;align-items:center!important;justify-content:flex-start!important;background:#FFFDF7!important;color:#123C2C!important;border:1px solid #BDA46A!important;border-radius:11px!important;min-height:8rem;height:auto!important;width:100%;padding:1rem .95rem!important;text-align:left!important;}
 .st-key-election_entry_options [class*="st-key-election_method_"] button [data-testid="stMarkdownContainer"] {width:100%;text-align:left;}
 .st-key-election_entry_options [class*="st-key-election_method_"] button p {color:#354C3D!important;margin:0!important;text-align:left;font-size:.92rem;line-height:1.45;overflow-wrap:anywhere;}
@@ -1515,8 +1519,6 @@ def render_captain_picker(setup, names, handicaps):
     else:
         elected=[]
     active=setup.get("edit_slot")
-    st.markdown("#### Your captains")
-    st.caption("Tap either captain to change your pick.")
     left,right=st.columns(2,gap="small")
     for col,idx,color in ((left,0,"green"),(right,1,"gold")):
         name=captains[idx]
@@ -2086,7 +2088,7 @@ with simulator:
             with st.container(key="captain_workspace",gap="small"):
                 manual=st.session_state.get("sim_captain_manual",False)
                 readiness="12 golfers ready · "+("Player ratings locked in" if st.session_state.get("sim_players_locked") else "Using current player ratings")
-                if manual or captain_setup:
+                if manual and not captain_setup:
                     section_heading("Choose captains","Elect two captains before drafting the teams.")
                     st.caption(readiness)
                 if not manual and not captain_setup:
@@ -2151,6 +2153,9 @@ with simulator:
                         st.session_state["inv_scroll_top"]=True
                         st.rerun()
                 if captain_setup:
+                    next_step=("return to your draft" if captain_setup.get("draft_flow",{}).get("first") is not None else "decide who picks first")
+                    st.html('<div class="inv-captain-review"><h2>Are these your captains?</h2>'
+                            f'<p>Tap either captain to change your pick, or lock them in to {next_step}.</p></div>')
                     editing_captain=render_captain_picker(captain_setup,names,custom_handicaps)
                     if captain_setup["votes"] is not None:
                         with st.expander("See election results"):
@@ -2162,8 +2167,9 @@ with simulator:
                                 st.session_state.pop("sim_draft_preview",None)
                                 st.session_state.pop("sim_round_work",None)
                                 st.rerun()
-                    if st.button("Lock in captains & draft teams →",type="primary",width="stretch",disabled=editing_captain,key="sim_to_draft"):
+                    if st.button("Lock in captains →",type="primary",width="stretch",disabled=editing_captain,key="sim_to_draft"):
                         st.session_state["sim_entry"]="draft"
+                        st.session_state["inv_scroll_top"]=True
                         st.rerun()
                 # The manual selection step has its own back action to the election options.
                 # All other captain screens have a single back action to their entry point.
