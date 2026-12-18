@@ -1099,6 +1099,18 @@ st.markdown("""
 .inv-captain-card.gold {background:#D5BB83;color:#21372C;}
 .inv-captain-card span,.inv-captain-card small {display:block;font-size:.75rem;}
 .inv-captain-card strong {display:block;font:600 1.6rem Georgia,serif;margin:.3rem 0;}
+/* Native clickable captain cards; no dropdown, keyboard or page transition. */
+[class*="st-key-captain_edit_card_"] button {display:flex!important;align-items:center!important;justify-content:center!important;min-height:8.2rem!important;height:auto!important;padding:.65rem .25rem!important;border:1px solid #BDA46A!important;border-radius:10px!important;box-shadow:none!important;}
+[class*="st-key-captain_edit_card_"] button [data-testid="stMarkdownContainer"] {width:100%;text-align:center;}
+[class*="st-key-captain_edit_card_"] button p {margin:0!important;text-align:center;font-size:.76rem;line-height:1.35;overflow-wrap:anywhere;}
+[class*="st-key-captain_edit_card_"] button strong {display:inline-block;font:600 clamp(1.15rem,5vw,1.6rem)/1.15 Georgia,serif;margin:.3rem 0;}
+[class*="st-key-captain_edit_card_"][class*="_green"] button {background:#123C2C!important;color:#FFFDF7!important;}
+[class*="st-key-captain_edit_card_"][class*="_green"] button p,[class*="st-key-captain_edit_card_"][class*="_green"] button strong {color:#FFFDF7!important;}
+[class*="st-key-captain_edit_card_"][class*="_gold"] button {background:#D5BB83!important;color:#21372C!important;}
+[class*="st-key-captain_edit_card_"][class*="_gold"] button p,[class*="st-key-captain_edit_card_"][class*="_gold"] button strong {color:#21372C!important;}
+[class*="st-key-captain_edit_card_"][class*="_active"] button {box-shadow:inset 0 0 0 3px #FFFDF7,0 0 0 2px #80642F!important;}
+[class*="st-key-captain_edit_card_"] button:focus-visible {outline:2px solid #80642F!important;outline-offset:2px;}
+.inv-captain-replace-heading {background:#E6EBDD;border-left:3px solid #BDA46A;border-radius:5px;padding:.55rem .65rem;font-size:.85rem;color:#123C2C;}
 .st-key-captain_workspace .inv-section {margin:0 0 .4rem;}
 @media(max-width:600px) {
  .block-container:has(.st-key-captain_workspace) {padding-top:4rem;}
@@ -1273,6 +1285,72 @@ def team_cards_html(team_a, team_b, captains=None, handicaps=None):
             members.append(f"<li>{escape(str(p)+suffix)}</li>")
         cards.append(f'<div class="inv-team {"gold" if idx else ""}"><h4>{escape(title)}</h4><ul>{"".join(members)}</ul></div>')
     return '<div class="inv-teams">'+"".join(cards)+"</div>"
+
+
+def render_captain_picker(setup, names, handicaps):
+    """Edit either captain without rerunning the election or leaving the workspace."""
+    captains=setup["captains"]
+    votes=setup["votes"]
+    if votes is not None:
+        # Preserve the original election on subsequent edits and hot-reloaded sessions.
+        elected=setup.setdefault("elected_captains",list(captains))
+    else:
+        elected=[]
+    active=setup.get("edit_slot")
+    st.markdown("#### Your captains")
+    st.caption("Tap either captain to change your pick.")
+    left,right=st.columns(2,gap="small")
+    for col,idx,color in ((left,0,"green"),(right,1,"gold")):
+        name=captains[idx]
+        detail=f"{handicaps[name]:g} HCP"
+        if votes is not None:
+            detail+=f" · {votes[name]} votes" if name in elected else " · Manual pick"
+        safe_name="".join("\\"+ch if ch in "\\`*_{}[]()#+-.!|~" else ch for ch in name)
+        label=f"CAPTAIN  \n**{safe_name}**  \n{detail}  \n"+("✓ SELECTED" if active==idx else "Change →")
+        with col:
+            with st.container(key=f"captain_edit_card_{idx}_{color}"+("_active" if active==idx else "")):
+                if st.button(label,width="stretch",key=f"captain_edit_slot_{idx}"):
+                    setup["edit_slot"]=None if active==idx else idx
+                    st.rerun()
+    if active is not None:
+        st.html(f'<div class="inv-captain-replace-heading"><strong>Replace {escape(captains[active])}</strong> · Tap a golfer below.</div>')
+        if setup.get("draft_flow",{}).get("first") is not None:
+            st.caption("Changing a captain resets the current draft.")
+        candidates=[p for p in names if p not in captains]
+        for start in range(0,len(candidates),3):
+            cols=st.columns(3,gap="small")
+            for col,name in zip(cols,candidates[start:start+3]):
+                idx=names.index(name)
+                initials="".join(part[0].upper() for part in name.split()[:2])
+                safe_name="".join("\\"+ch if ch in "\\`*_{}[]()#+-.!|~" else ch for ch in name)
+                label=f"**{initials}**  \n{safe_name}  \n{handicaps[name]:g} HCP"
+                if votes is not None:
+                    label+=f" · {votes[name]} votes"
+                with col:
+                    with st.container(key=f"captain_tile_replace_{idx}"):
+                        if st.button(label,width="stretch",key=f"captain_replace_{idx}"):
+                            # Only a non-captain can replace the selected slot.
+                            updated=list(captains)
+                            updated[active]=name
+                            setup["captains"]=updated
+                            setup.pop("edit_slot",None)
+                            # Draft picks and team work belong to the old captain pairing.
+                            setup.pop("draft_flow",None)
+                            st.session_state.pop("sim_draft_preview",None)
+                            st.session_state.pop("sim_round_work",None)
+                            st.rerun()
+        if st.button("Cancel change",width="stretch",key="captain_cancel_edit"):
+            setup.pop("edit_slot",None)
+            st.rerun()
+    elif votes is not None and captains!=elected:
+        st.caption("Captain picks edited · Original election results preserved.")
+        if st.button("Restore elected captains",width="stretch",key="captain_restore_elected"):
+            setup["captains"]=list(elected)
+            setup.pop("draft_flow",None)
+            st.session_state.pop("sim_draft_preview",None)
+            st.session_state.pop("sim_round_work",None)
+            st.rerun()
+    return active is not None
 
 
 def render_inline_matchups(editor, ta, tb, h, c, name_a, name_b, wk, players_per_side, labels, recommended_pairs):
@@ -1593,7 +1671,7 @@ with simulator:
                         st.session_state.pop("sim_draft_preview",None)
                         if method=="simulate":
                             captains,votes=vote_for_captains(assign_voter_modes(names),custom_handicaps)
-                            st.session_state["sim_captain_setup"]={"field":field_signature,"captains":captains,"votes":votes,"first":random.choice(["A","B"])}
+                            st.session_state["sim_captain_setup"]={"field":field_signature,"captains":captains,"elected_captains":list(captains),"votes":votes,"first":random.choice(["A","B"])}
                             st.session_state["sim_captain_manual"]=False
                         else:
                             st.session_state["sim_captain_manual"]=True
@@ -1639,19 +1717,12 @@ with simulator:
                         st.session_state.pop("sim_election_method",None)
                         st.rerun()
                 if captain_setup:
-                    selected_captains=captain_setup["captains"]
-                    st.markdown("#### Your captains")
-                    left,right=st.columns(2,gap="small")
-                    for col,idx in ((left,0),(right,1)):
-                        name=selected_captains[idx]
-                        votes=captain_setup["votes"]
-                        detail=f"{custom_handicaps[name]:g} HCP"+(f" · {votes[name]} votes" if votes is not None else "")
-                        col.markdown(f'<div class="inv-captain-card {"gold" if idx else ""}"><span>CAPTAIN</span><strong>{escape(name)}</strong><small>{escape(detail)}</small></div>',unsafe_allow_html=True)
+                    editing_captain=render_captain_picker(captain_setup,names,custom_handicaps)
                     if captain_setup["votes"] is not None:
                         with st.expander("See election results"):
                             st.dataframe(pd.DataFrame([{"Golfer":p,"Votes":n} for p,n in sorted(captain_setup["votes"].items(),key=lambda item:-item[1])]),hide_index=True,width="stretch")
                             st.caption("Each of 12 simulated voters casts two votes using a randomly assigned voting approach. These are not actual ballots.")
-                    if st.button("Lock in captains & draft teams →",type="primary",width="stretch",key="sim_to_draft"):
+                    if st.button("Lock in captains & draft teams →",type="primary",width="stretch",disabled=editing_captain,key="sim_to_draft"):
                         st.session_state["sim_entry"]="draft"
                         st.rerun()
                     if st.button("← Change election method",width="stretch",key="sim_change_election"):
