@@ -1296,6 +1296,25 @@ st.markdown("""
 .inv-swap-heading h2 {font:600 1.55rem/1.2 Georgia,serif;color:#123C2C;margin:.25rem 0;}
 .inv-swap-heading p {font-size:.86rem;color:#354C3D;margin:0;}
 .inv-swap-status {font-size:.8rem;color:#354C3D;background:#EEE9DE;border-radius:5px;padding:.4rem .65rem;min-height:1.35rem;}
+/* Completed draft rosters are native touch targets, while the captain stays locked. */
+.st-key-draft_roster_grid [data-testid="stHorizontalBlock"] {flex-wrap:nowrap!important;gap:.5rem!important;align-items:stretch!important;}
+.st-key-draft_roster_grid [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {min-width:0!important;width:0!important;flex:1 1 0!important;}
+[class*="st-key-draft_roster_card_"] {box-sizing:border-box;min-width:0;}
+[data-testid="stVerticalBlockBorderWrapper"]:has(> [class*="st-key-draft_roster_card_"]) {background:#FFFDF7;border-radius:9px;}
+.inv-draft-roster-title {padding:.65rem .3rem;background:#123C2C;color:#FFFDF7;font:600 clamp(.92rem,3.9vw,1.2rem)/1.2 Georgia,serif;text-align:center;border-radius:6px;overflow-wrap:anywhere;}
+.inv-draft-roster-title.gold {background:#D5BB83;color:#123C2C;}
+.inv-draft-roster-captain {border-bottom:1px solid #D9CEB7;padding:.3rem .2rem .45rem;color:#123C2C;text-align:center;font-size:.78rem;line-height:1.3;overflow-wrap:anywhere;}
+.inv-draft-roster-captain small {display:block;color:#80642F;font-size:.65rem;font-weight:600;}
+[class*="st-key-draft_roster_row_"] button {min-height:2.65rem!important;height:auto!important;padding:.35rem .25rem!important;justify-content:center!important;text-align:center!important;white-space:normal!important;border:1px solid #E2DAC7!important;border-radius:6px!important;background:#F7F3E9!important;color:#123C2C!important;box-shadow:none!important;}
+[class*="st-key-draft_roster_row_"] button p {color:#123C2C!important;font-size:.78rem;line-height:1.25;overflow-wrap:anywhere;margin:0!important;text-align:center;}
+[class*="st-key-draft_roster_row_"][class*="_selected"] button {background:#123C2C!important;border-color:#BDA46A!important;}
+[class*="st-key-draft_roster_row_"][class*="_selected"] button p {color:#FFFDF7!important;}
+[class*="st-key-draft_roster_row_"][class*="_candidate"] button {background:#FFFDF7!important;border:1px dashed #A98945!important;}
+[class*="st-key-draft_roster_row_"] button:focus-visible {outline:2px solid #80642F!important;outline-offset:1px;}
+.inv-draft-roster-status {font-size:.8rem;line-height:1.35;color:#123C2C;background:#E6EBDD;border-radius:6px;padding:.5rem .65rem;}
+.inv-draft-roster-status strong {color:#123C2C;}
+.inv-replay-meter {width:100%;height:.22rem;background:#D9CEB7;border-radius:3px;overflow:hidden;margin:.4rem 0 0;}
+.inv-replay-meter span {display:block;height:100%;background:#A98945;border-radius:3px;}
 /* Let Streamlit's native bordered container measure its children. Do not
    paint a second border on the inner flex block or override its layout gap. */
 [class*="st-key-pair_swap_card_"] {box-sizing:border-box;min-width:0;}
@@ -1501,6 +1520,161 @@ def render_captain_picker(setup, names, handicaps):
             st.session_state.pop("sim_round_work",None)
             st.rerun()
     return active is not None
+
+
+def select_draft_roster_slot(flow, order, slot, captains, names):
+    """Swap only drafted golfers; preserve original picks, draft slots and team sizes."""
+    roster=list(flow.get("roster_picks",flow["picks"]))
+    if len(roster)!=10 or len(order)!=10 or not 0<=slot<10 or set(roster)!=set(names)-set(captains) or len(set(roster))!=10:
+        raise ValueError("Invalid completed draft roster")
+    previous=flow.get("roster_selected")
+    if previous==slot:
+        flow.pop("roster_selected",None)
+        return False
+    if previous is None or not 0<=previous<10 or order[previous]==order[slot]:
+        flow["roster_selected"]=slot
+        return False
+    flow.setdefault("roster_history",[]).append(list(roster))
+    roster[previous],roster[slot]=roster[slot],roster[previous]
+    flow["roster_picks"]=roster
+    flow.pop("roster_selected",None)
+    return True
+
+
+def undo_draft_roster_swap(flow):
+    history=flow.get("roster_history",[])
+    if not history:
+        return False
+    flow["roster_picks"]=history.pop()
+    flow.pop("roster_selected",None)
+    return True
+
+
+def invalidate_pending_team_work():
+    st.session_state.pop("sim_round_work",None)
+    st.session_state.pop("sim_draft_preview",None)
+
+
+def original_draft_commentary(flow, order, captains, handicaps, consistency, simulated):
+    # Replaying or editing a completed roster should not re-run the scouting model.
+    if "commentary_notes" not in flow:
+        flow["commentary_notes"]=draft_pick_commentary(flow["picks"],order,captains,handicaps,consistency,
+            flow["profiles"],simulated,seed=flow["commentary_seed"])
+    return flow["commentary_notes"]
+
+
+def reset_completed_draft(flow):
+    flow["picks"].clear()
+    flow["mode"]=None
+    for key in ("roster_picks","roster_history","roster_selected","roster_replay","commentary_seed","commentary_notes","choice","reveal"):
+        flow.pop(key,None)
+    invalidate_pending_team_work()
+
+
+def render_inline_draft_rosters(flow, order, captains, names, handicaps, side_names):
+    roster=list(flow.get("roster_picks",flow["picks"]))
+    selected=flow.get("roster_selected")
+    if selected is not None and not 0<=selected<len(roster):
+        flow.pop("roster_selected",None)
+        selected=None
+    if selected is None:
+        hint="Tap a golfer on each team to swap them. Captains stay locked."
+    else:
+        hint=f"Selected: {roster[selected]} · Tap a highlighted opponent, or tap again to cancel."
+    st.html(f'<div class="inv-draft-roster-status">{escape(hint)}</div>')
+    with st.container(key="draft_roster_grid",gap="small"):
+        left,right=st.columns(2,gap="small")
+        for col,side,idx,color in ((left,"A",0,"green"),(right,"B",1,"gold")):
+            with col:
+                with st.container(key=f"draft_roster_card_{color}",border=True,gap="small"):
+                    st.html(f'<div class="inv-draft-roster-title {color}">{escape(side_names[side])}</div>')
+                    captain=captains[idx]
+                    st.html(f'<div class="inv-draft-roster-captain"><small>CAPTAIN · LOCKED</small><strong>{escape(captain)}</strong> · {handicaps[captain]:g} HCP</div>')
+                    for slot,team in enumerate(order):
+                        if team!=side:
+                            continue
+                        name=roster[slot]
+                        safe_name="".join("\\"+ch if ch in "\\`*_{}[]()#+-.!|~" else ch for ch in name)
+                        style="selected" if selected==slot else "candidate" if selected is not None and order[selected]!=side else "normal"
+                        with st.container(key=f"draft_roster_row_{slot}_{style}"):
+                            if st.button(f"**{safe_name}** · {handicaps[name]:g} HCP"+(" ✓" if style=="selected" else ""),width="stretch",key=f"draft_roster_player_{slot}"):
+                                if select_draft_roster_slot(flow,order,slot,captains,names):
+                                    invalidate_pending_team_work()
+                                st.rerun()
+    if flow.get("roster_history"):
+        if st.button("Undo last swap",width="stretch",key="draft_roster_undo"):
+            if undo_draft_roster_swap(flow):
+                invalidate_pending_team_work()
+            st.rerun()
+    return roster
+
+
+DRAFT_REPLAY_SECONDS=7.0
+
+
+def start_roster_replay(flow):
+    """Callback: restart the original draft in place, without changing the rosters."""
+    flow["roster_replay"]={"index":0,"playing":True,"deadline":time.monotonic()+DRAFT_REPLAY_SECONDS,"remaining":DRAFT_REPLAY_SECONDS}
+    st.session_state["sim_entry"]="draft"
+    st.session_state["sim_show_setup"]=True
+    st.session_state["invitational_active_tab"]="Simulator"
+
+
+def advance_roster_replay(replay, now, count):
+    if replay["playing"]:
+        remaining=max(0.0,replay["deadline"]-now)
+        if remaining==0:
+            if replay["index"]<count-1:
+                replay["index"]+=1
+                replay["deadline"]=now+DRAFT_REPLAY_SECONDS
+                remaining=DRAFT_REPLAY_SECONDS
+            else:
+                replay["playing"]=False
+        replay["remaining"]=remaining
+
+
+def render_roster_replay(flow, order, handicaps, side_names, notes):
+    """Native timed replay inside the draft history; no iframe or page navigation."""
+    @st.fragment(run_every=.5)
+    def replay_fragment():
+        replay=flow["roster_replay"]
+        sequence=flow["picks"]
+        advance_roster_replay(replay,time.monotonic(),len(sequence))
+        i=replay["index"]
+        side=order[i]
+        name=sequence[i]
+        remaining=replay["remaining"]
+        color="gold" if side=="B" else ""
+        done=i==len(sequence)-1 and remaining==0
+        status="DRAFT COMPLETE" if done else f'{"NEXT PICK" if replay["playing"] else "PAUSED"} · {int(remaining+.999)}s'
+        st.html(f'<div class="inv-draft-reveal {color}"><small>ORIGINAL PICK {i+1} OF {len(sequence)} · {escape(side_names[side])}</small>'
+                f'<strong>{escape(name)}</strong><span>{handicaps[name]:g} HCP</span><div class="inv-draft-clock">{status}</div></div>'
+                f'<div class="inv-draft-commentary"><small>CLUBHOUSE COMMENTARY</small><p>{escape(notes[i])}</p></div>'
+                f'<div class="inv-replay-meter"><span style="width:{100*remaining/DRAFT_REPLAY_SECONDS:.1f}%"></span></div>')
+        st.progress((i+1)/len(sequence))
+
+        def toggle():
+            if replay["playing"]:
+                replay["remaining"]=max(0.0,replay["deadline"]-time.monotonic())
+                replay["playing"]=False
+            else:
+                replay["deadline"]=time.monotonic()+replay["remaining"]
+                replay["playing"]=True
+
+        def next_pick():
+            replay["index"]=min(len(sequence)-1,replay["index"]+1)
+            replay["remaining"]=DRAFT_REPLAY_SECONDS
+            replay["deadline"]=time.monotonic()+DRAFT_REPLAY_SECONDS
+
+        if not done:
+            left,right=st.columns(2,gap="small")
+            left.button("Pause" if replay["playing"] else "Resume",width="stretch",key="roster_replay_pause",on_click=toggle)
+            right.button("Next pick →",width="stretch",key="roster_replay_next",disabled=i==len(sequence)-1,on_click=next_pick)
+        if st.button("Close replay",width="stretch",key="roster_replay_close"):
+            flow.pop("roster_replay",None)
+            st.session_state["sim_entry"]="draft"
+            st.rerun()
+    replay_fragment()
 
 
 def render_inline_matchups(editor, ta, tb, h, c, name_a, name_b, wk, players_per_side, labels, recommended_pairs):
@@ -1967,7 +2141,7 @@ with simulator:
                         flow["reveal"]={"index":0,"playing":True,"deadline":None,"remaining":7.0,"phase_remaining":7.0,"deadline_epoch_ms":0}
                     if flow.get("reveal") and len(picks)==10:
                         section_heading("The Invitational draft","Ten picks. Two captains. Plenty to argue about.")
-                        commentary=draft_pick_commentary(picks,order,selected_captains,custom_handicaps,custom_consistency,flow["profiles"],mode=="Simulate snake draft",seed=flow["commentary_seed"])
+                        commentary=original_draft_commentary(flow,order,selected_captains,custom_handicaps,custom_consistency,mode=="Simulate snake draft")
                         @st.fragment(run_every=0.5)
                         def draft_reveal():
                             reveal=flow["reveal"]
@@ -2074,17 +2248,25 @@ with simulator:
                             flow["choice"]=picks.pop()
                             st.rerun()
                     if len(picks)==10 and not flow.get("reveal"):
-                        section_heading("Draft complete","The teams are set. Time to figure out who’s playing whom.")
+                        section_heading("Draft complete","Review your teams, swap golfers if needed, then lock in the rosters.")
                         st.caption(f"✓ {side_names[draft_first]} picked first · All 12 golfers assigned")
-                        drafted=current_teams(picks)
-                        show_team_cards(drafted["A"],drafted["B"],selected_captains,custom_handicaps)
-                        with st.expander("View draft order & picks"):
-                            notes=draft_pick_commentary(picks,order,selected_captains,custom_handicaps,custom_consistency,flow["profiles"],mode=="Simulate snake draft",seed=flow["commentary_seed"])
+                        roster_picks=render_inline_draft_rosters(flow,order,selected_captains,names,custom_handicaps,side_names)
+                        drafted=current_teams(roster_picks)
+                        if roster_picks!=picks:
+                            st.caption("Custom rosters · Original draft history preserved.")
+                        with st.expander("Draft history & replay",expanded=bool(flow.get("roster_replay"))):
+                            notes=original_draft_commentary(flow,order,selected_captains,custom_handicaps,custom_consistency,mode=="Simulate snake draft")
+                            if flow.get("roster_replay"):
+                                render_roster_replay(flow,order,custom_handicaps,side_names,notes)
+                            else:
+                                st.button("Watch draft replay",width="stretch",key="draft_replay",on_click=start_roster_replay,args=(flow,))
+                            if roster_picks!=picks:
+                                st.caption("The replay shows the original ten picks, before your roster swaps.")
                             for i,(side,pick) in enumerate(zip(order,picks),1):
                                 st.markdown(f"**{i}. {side_names[side]}** — {pick} · {custom_handicaps[pick]:g} HCP")
                                 st.write(notes[i-1])
                             st.caption("Simulated captains rank the remaining field by scoring strength and risk. The commentary describes the sequence, not a full counter-draft strategy.")
-                        if valid and st.button("Review team-round matchups →",type="primary",width="stretch",key="generate_tournament"):
+                        if valid and st.button("Lock in rosters & review matchups →",type="primary",width="stretch",disabled=flow.get("roster_selected") is not None,key="generate_tournament"):
                             profile_a,profile_b=flow["profiles"]
                             settings={"handicaps":custom_handicaps.copy(),"consistency":custom_consistency.copy(),
                                 "captains":list(selected_captains),"draft_first":draft_first,"profile_a":profile_a,"profile_b":profile_b}
@@ -2095,21 +2277,17 @@ with simulator:
                                     strategy_b=DEFAULT_STRATEGY_PROFILES[profile_b],decision_debug=debug,select_only=True)
                             st.session_state["sim_round_work"]={"settings":settings,"teams":[list(drafted["A"]),list(drafted["B"])],"pairs":proposed,"debug":debug,"id":st.session_state.get("sim_work_id",0)+1}
                             st.session_state["sim_work_id"]=st.session_state["sim_round_work"]["id"]
+                            flow.pop("roster_replay",None)
                             st.session_state["sim_entry"]="pairings"
-                            st.rerun()
-                        if st.button("Watch draft replay",width="stretch",key="draft_replay"):
-                            start_draft_reveal()
+                            st.session_state["inv_scroll_top"]=True
                             st.rerun()
                         if st.button("Reset draft",width="stretch",key="sim_reset_draft"):
-                            picks.clear()
-                            flow.pop("commentary_seed",None)
-                            flow.pop("choice",None)
+                            reset_completed_draft(flow)
+                            st.session_state["inv_scroll_top"]=True
                             st.rerun()
-                    if not flow.get("reveal") and st.button("← Change drafting method",width="stretch",key="draft_execution_back"):
-                        flow["mode"]=None
-                        picks.clear()
-                        flow.pop("commentary_seed",None)
-                        flow.pop("choice",None)
+                    if len(picks)<10 and not flow.get("reveal") and st.button("← Change drafting method",width="stretch",key="draft_execution_back"):
+                        reset_completed_draft(flow)
+                        st.session_state["inv_scroll_top"]=True
                         st.rerun()
 
     if show_setup and entry in ("pairings","singles"):
