@@ -1295,6 +1295,12 @@ def team_cards_html(team_a, team_b, captains=None, handicaps=None):
     return '<div class="inv-teams">'+"".join(cards)+"</div>"
 
 
+def simulate_captain_election(names, handicaps, field_signature):
+    captains,votes=vote_for_captains(assign_voter_modes(names),handicaps)
+    return {"field":field_signature,"captains":captains,"elected_captains":list(captains),
+            "votes":votes,"first":random.choice(["A","B"])}
+
+
 def render_captain_picker(setup, names, handicaps):
     """Edit either captain without rerunning the election or leaving the workspace."""
     captains=setup["captains"]
@@ -1678,8 +1684,7 @@ with simulator:
                     if st.button("Confirm election method →",type="primary",width="stretch",disabled=method not in ("simulate","manual"),key="election_confirm"):
                         st.session_state.pop("sim_draft_preview",None)
                         if method=="simulate":
-                            captains,votes=vote_for_captains(assign_voter_modes(names),custom_handicaps)
-                            st.session_state["sim_captain_setup"]={"field":field_signature,"captains":captains,"elected_captains":list(captains),"votes":votes,"first":random.choice(["A","B"])}
+                            st.session_state["sim_captain_setup"]=simulate_captain_election(names,custom_handicaps,field_signature)
                             st.session_state["sim_captain_manual"]=False
                         else:
                             st.session_state["sim_captain_manual"]=True
@@ -1719,10 +1724,11 @@ with simulator:
                         st.session_state["sim_captain_manual"]=False
                         st.session_state["sim_entry"]="draft"
                         st.rerun()
-                    if st.button("← Change election method",width="stretch",key="sim_cancel_manual_captains"):
+                    if st.button("← Back to election options",width="stretch",key="sim_cancel_manual_captains"):
                         st.session_state["sim_captain_manual"]=False
                         st.session_state.pop("sim_captain_choices",None)
                         st.session_state.pop("sim_election_method",None)
+                        st.session_state["inv_scroll_top"]=True
                         st.rerun()
                 if captain_setup:
                     editing_captain=render_captain_picker(captain_setup,names,custom_handicaps)
@@ -1730,20 +1736,23 @@ with simulator:
                         with st.expander("See election results"):
                             st.dataframe(pd.DataFrame([{"Golfer":p,"Votes":n} for p,n in sorted(captain_setup["votes"].items(),key=lambda item:-item[1])]),hide_index=True,width="stretch")
                             st.caption("Each of 12 simulated voters casts two votes using a randomly assigned voting approach. These are not actual ballots.")
+                            st.caption("A new election replaces the current captain picks and resets any draft in progress.")
+                            if st.button("Run a new election",width="stretch",disabled=editing_captain,key="sim_rerun_election"):
+                                st.session_state["sim_captain_setup"]=simulate_captain_election(names,custom_handicaps,field_signature)
+                                st.session_state.pop("sim_draft_preview",None)
+                                st.session_state.pop("sim_round_work",None)
+                                st.rerun()
                     if st.button("Lock in captains & draft teams →",type="primary",width="stretch",disabled=editing_captain,key="sim_to_draft"):
                         st.session_state["sim_entry"]="draft"
                         st.rerun()
-                    if st.button("← Change election method",width="stretch",key="sim_change_election"):
-                        for key in ("sim_captain_setup","sim_captain_choices","sim_election_method","sim_draft_preview"):
-                            st.session_state.pop(key,None)
-                        st.session_state["sim_captain_manual"]=False
+                # The manual selection step has its own back action to the election options.
+                # All other captain screens have a single back action to their entry point.
+                if not manual or captain_setup:
+                    from_players=st.session_state.get("sim_captain_origin")=="players"
+                    if st.button("← Back to "+("player field" if from_players else "simulator choices"),key="captains_back",width="stretch"):
+                        st.session_state["sim_entry"]="players" if from_players else None
+                        st.session_state["inv_scroll_top"]=True
                         st.rerun()
-                if st.button("Review or edit players",key="captains_review_players",width="stretch"):
-                    st.session_state["sim_entry"]="players"
-                    st.rerun()
-                if st.button("← Back to "+("player field" if st.session_state.get("sim_captain_origin")=="players" else "simulator choices"),key="captains_back",width="stretch"):
-                    st.session_state["sim_entry"]="players" if st.session_state.get("sim_captain_origin")=="players" else None
-                    st.rerun()
         else:
             selected_captains=captain_setup["captains"]
             name_a,name_b=[f"Team {p}" for p in selected_captains]
