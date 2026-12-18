@@ -1349,17 +1349,19 @@ st.markdown("""
 .inv-swap-heading h2 {font:600 1.55rem/1.2 Georgia,serif;color:#123C2C;margin:.25rem 0;}
 .inv-swap-heading p {font-size:.86rem;color:#354C3D;margin:0;}
 .inv-swap-status {font-size:.8rem;color:#354C3D;background:#EEE9DE;border-radius:5px;padding:.4rem .65rem;min-height:1.35rem;}
-/* Completed draft rosters are native touch targets, while the captain stays locked. */
+/* Completed draft: compact roster lists with native touch targets and locked captains. */
 .st-key-draft_roster_grid [data-testid="stHorizontalBlock"] {flex-wrap:nowrap!important;gap:.5rem!important;align-items:stretch!important;}
 .st-key-draft_roster_grid [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {min-width:0!important;width:0!important;flex:1 1 0!important;}
+.st-key-draft_roster_grid [data-testid="stVerticalBlock"],.st-key-draft_roster_grid [class*="st-key-draft_roster_card_"] {gap:.2rem!important;}
 [class*="st-key-draft_roster_card_"] {box-sizing:border-box;min-width:0;}
 [data-testid="stVerticalBlockBorderWrapper"]:has(> [class*="st-key-draft_roster_card_"]) {background:#FFFDF7;border-radius:9px;}
-.inv-draft-roster-title {padding:.65rem .3rem;background:#123C2C;color:#FFFDF7;font:600 clamp(.92rem,3.9vw,1.2rem)/1.2 Georgia,serif;text-align:center;border-radius:6px;overflow-wrap:anywhere;}
+.inv-draft-roster-title {padding:.5rem .25rem;background:#123C2C;color:#FFFDF7;font:600 clamp(.92rem,3.9vw,1.2rem)/1.2 Georgia,serif;text-align:center;border-radius:6px;overflow-wrap:anywhere;}
 .inv-draft-roster-title.gold {background:#D5BB83;color:#123C2C;}
-.inv-draft-roster-captain {border-bottom:1px solid #D9CEB7;padding:.3rem .2rem .45rem;color:#123C2C;text-align:center;font-size:.78rem;line-height:1.3;overflow-wrap:anywhere;}
+.inv-draft-roster-captain {border-bottom:1px solid #D9CEB7;padding:.4rem .15rem .5rem;color:#123C2C;text-align:center;font-size:.8rem;line-height:1.3;overflow-wrap:anywhere;}
 .inv-draft-roster-captain small {display:block;color:#80642F;font-size:.65rem;font-weight:600;}
-[class*="st-key-draft_roster_row_"] button {min-height:2.65rem!important;height:auto!important;padding:.35rem .25rem!important;justify-content:center!important;text-align:center!important;white-space:normal!important;border:1px solid #E2DAC7!important;border-radius:6px!important;background:#F7F3E9!important;color:#123C2C!important;box-shadow:none!important;}
-[class*="st-key-draft_roster_row_"] button p {color:#123C2C!important;font-size:.78rem;line-height:1.25;overflow-wrap:anywhere;margin:0!important;text-align:center;}
+[class*="st-key-draft_roster_row_"] button {min-height:2.4rem!important;height:auto!important;padding:.25rem .15rem!important;justify-content:center!important;text-align:center!important;white-space:normal!important;border:1px solid transparent!important;border-bottom-color:#D9CEB7!important;border-radius:4px!important;background:transparent!important;color:#123C2C!important;box-shadow:none!important;}
+[class*="st-key-draft_roster_row_"] button p {color:#123C2C!important;font-size:.82rem;line-height:1.25;overflow-wrap:anywhere;margin:0!important;text-align:center;}
+[class*="st-key-draft_roster_row_"] button:hover {background:#E6EBDD!important;border-color:#B8C4B3!important;}
 [class*="st-key-draft_roster_row_"][class*="_selected"] button {background:#123C2C!important;border-color:#BDA46A!important;}
 [class*="st-key-draft_roster_row_"][class*="_selected"] button p {color:#FFFDF7!important;}
 [class*="st-key-draft_roster_row_"][class*="_candidate"] button {background:#FFFDF7!important;border:1px dashed #A98945!important;}
@@ -1628,11 +1630,9 @@ def render_inline_draft_rosters(flow, order, captains, names, handicaps, side_na
     if selected is not None and not 0<=selected<len(roster):
         flow.pop("roster_selected",None)
         selected=None
-    if selected is None:
-        hint="Tap a golfer on each team to swap them. Captains stay locked."
-    else:
-        hint=f"Selected: {roster[selected]} · Tap a highlighted opponent, or tap again to cancel."
-    st.html(f'<div class="inv-draft-roster-status">{escape(hint)}</div>')
+    if selected is not None:
+        hint=f"Selected: {roster[selected]} · Tap a highlighted golfer to swap, or tap the selected golfer again to cancel."
+        st.html(f'<div class="inv-draft-roster-status">{escape(hint)}</div>')
     with st.container(key="draft_roster_grid",gap="small"):
         left,right=st.columns(2,gap="small")
         for col,side,idx,color in ((left,"A",0,"green"),(right,"B",1,"gold")):
@@ -2365,8 +2365,8 @@ with simulator:
                             flow["choice"]=picks.pop()
                             st.rerun()
                     if len(picks)==10 and not flow.get("reveal"):
-                        section_heading("Draft complete","Review your teams, swap golfers if needed, then lock in the rosters.")
-                        st.caption(f"✓ {side_names[draft_first]} picked first · All 12 golfers assigned")
+                        st.html('<div class="inv-decision-heading"><h2>Lock in your teams</h2>'
+                                '<p>Keep the teams as they are, or tap a golfer on each team to swap them. Captains stay locked. When you’re ready, lock in both teams to review the matchups.</p></div>')
                         roster_picks=render_inline_draft_rosters(flow,order,selected_captains,names,custom_handicaps,side_names)
                         drafted=current_teams(roster_picks)
                         if roster_picks!=picks:
@@ -2383,7 +2383,7 @@ with simulator:
                                 st.markdown(f"**{i}. {side_names[side]}** — {pick} · {custom_handicaps[pick]:g} HCP")
                                 st.write(notes[i-1])
                             st.caption("Simulated captains rank the remaining field by scoring strength and risk. The commentary describes the sequence, not a full counter-draft strategy.")
-                        if valid and st.button("Lock in rosters & review matchups →",type="primary",width="stretch",disabled=flow.get("roster_selected") is not None,key="generate_tournament"):
+                        if valid and st.button("Lock in teams & review matchups →",type="primary",width="stretch",disabled=flow.get("roster_selected") is not None,key="generate_tournament"):
                             profile_a,profile_b=flow["profiles"]
                             settings={"handicaps":custom_handicaps.copy(),"consistency":custom_consistency.copy(),
                                 "captains":list(selected_captains),"draft_first":draft_first,"profile_a":profile_a,"profile_b":profile_b}
